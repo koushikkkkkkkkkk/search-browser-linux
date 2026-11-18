@@ -807,7 +807,7 @@ impl BrowserWindow {
             state.tabs.iter().map(|tab| tab.view.clone()).collect::<Vec<_>>()
         };
         for view in views {
-            if let Some(settings) = view.settings() {
+            if let Some(settings) = webkit6::prelude::WebViewExt::settings(&view) {
                 configure_web_settings(&settings, &preferences);
             }
             if let Some(manager) = view.user_content_manager() {
@@ -873,9 +873,10 @@ impl BrowserWindow {
         });
 
         let weak = Rc::downgrade(self);
+        let finished_uri = uri.clone();
         download.connect_finished(move |_| {
             if let Some(browser) = weak.upgrade() {
-                browser.update_download(&uri, |record| record.finished = true);
+                browser.update_download(&finished_uri, |record| record.finished = true);
                 browser.ui.status.set_text("Download finished");
                 if browser.ui.library.reveals_child() {
                     browser.refresh_library();
