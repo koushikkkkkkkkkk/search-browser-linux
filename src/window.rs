@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use webkit6::prelude::*;
 use webkit6::{
-    LoadEvent, NetworkSession, Settings, UserContentInjectedFrames, UserContentManager,
-    UserScript, UserScriptInjectionTime, UserStyleLevel, UserStyleSheet, WebView,
+    LoadEvent, NetworkSession, Settings, UserContentInjectedFrames, UserContentManager, UserScript,
+    UserScriptInjectionTime, UserStyleLevel, UserStyleSheet, WebView,
 };
 
 const BLANK_PAGE: &str = "about:blank";
