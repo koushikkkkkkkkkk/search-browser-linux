@@ -717,7 +717,11 @@ fn is_new_tab_uri(uri: &str) -> bool {
 }
 
 fn display_url(uri: &str) -> String {
-    (!is_new_tab_uri(uri)).then(|| uri.to_owned()).unwrap_or_default()
+    if is_new_tab_uri(uri) {
+        String::new()
+    } else {
+        uri.to_owned()
+    }
 }
 
 fn display_host(uri: &str) -> String {

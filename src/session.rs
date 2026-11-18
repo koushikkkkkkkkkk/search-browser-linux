@@ -59,9 +59,11 @@ impl Store {
         let Ok(session) = serde_json::from_slice::<SavedSession>(&bytes) else {
             return SavedSession::default();
         };
-        (session.format_version == FORMAT_VERSION)
-            .then_some(session)
-            .unwrap_or_default()
+        if session.format_version == FORMAT_VERSION {
+            session
+        } else {
+            SavedSession::default()
+        }
     }
 
     pub fn save(&self, session: &SavedSession) {
