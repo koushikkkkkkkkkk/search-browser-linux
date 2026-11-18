@@ -7,9 +7,9 @@ Sable is a native, Wayland-first Linux browser rebuilt from the public [Search](
 - **WebKitGTK 6** for isolated web-page rendering
 - local session, bookmarks, history, and preferences under the XDG data directory
 - Search-derived side tabs, top tabs, carded page frame, omnibox, light/dark palette, and keyboard-first controls
-- ephemeral private tabs, WebKit-backed downloads, reader view, permission defaults, content hiding, credential-storage control, and Netscape/Chrome/Firefox bookmark import
+- ephemeral private tabs, WebKit-backed downloads, reader view, split panes, permission defaults, content hiding, credential-storage control, and Netscape/Chrome/Firefox bookmark import
 
-> Status: native browser implementation in active development. Sable now compiles in CI and includes live tabs, navigation, persistent normal-session data, private WebKit sessions, side/top layouts, downloads, settings, reader view, and import. Split view, a full network rule-list blocker, a dedicated password-management UI, and user-installable extensions remain future work; they are not represented as complete.
+> Status: native browser implementation in active development. Sable now compiles in CI and includes live tabs, navigation, persistent normal-session data, private WebKit sessions, side/top layouts, downloads, settings, reader view, split panes, and import. A full network rule-list blocker, a dedicated password-management UI, and user-installable extensions remain future work; they are not represented as complete.
 
 ## Install and run on Omarchy / CachyOS
 
@@ -53,6 +53,7 @@ No normal Firefox profile, Firefox data, or Firefox executable is used. Private 
 | `×` or `Ctrl+W` | Close the current tab |
 | `Ctrl+L` | Focus the omnibox |
 | `Aa` or `Ctrl+Shift+R` | Toggle reader styling on the current page |
+| `▯` or `Ctrl+Shift+Enter` | Open or close a side-by-side live WebKit pane for the current tab |
 | `⇆` | Move the native tab rail between the side and top |
 | `←` / `→` / `↻` | Back / forward / reload |
 | `☆` | Add or remove the current normal page from bookmarks |

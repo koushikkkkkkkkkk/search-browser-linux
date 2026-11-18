@@ -1,3 +1,4 @@
+use gtk::Box as GtkBox;
 use serde::{Deserialize, Serialize};
 use webkit6::WebView;
 
@@ -63,6 +64,8 @@ pub struct Tab {
     pub private: bool,
     pub reader_mode: bool,
     pub view: WebView,
+    pub container: GtkBox,
+    pub split_view: Option<WebView>,
 }
 
 #[derive(Debug, Clone)]

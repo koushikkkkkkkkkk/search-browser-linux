@@ -123,6 +123,7 @@ impl BrowserWindow {
         let top_new_private = icon_button("◒", "New private tab", "sable-new-private");
         let top_close_tab = icon_button("×", "Close current tab", "sable-close");
         let top_reader = icon_button("Aa", "Toggle reader view", "sable-reader");
+        let top_split = icon_button("▯", "Toggle split view", "sable-split");
         let top_layout_button =
             icon_button("⇆", "Move tabs between the side and top", "sable-layout");
         let back = icon_button("←", "Back", "sable-back");
@@ -140,6 +141,7 @@ impl BrowserWindow {
         topbar.append(&top_new_private);
         topbar.append(&top_close_tab);
         topbar.append(&top_reader);
+        topbar.append(&top_split);
         topbar.append(&top_layout_button);
         topbar.append(&back);
         topbar.append(&forward);
@@ -238,6 +240,12 @@ impl BrowserWindow {
             library_button,
             settings_button,
         );
+        let weak = Rc::downgrade(&browser);
+        top_split.connect_clicked(move |_| {
+            if let Some(browser) = weak.upgrade() {
+                browser.toggle_split_view();
+            }
+        });
         browser.connect_downloads(&normal_session);
         browser.connect_downloads(&private_session);
         BrowserWindow::connect_shortcuts(&browser, application);
@@ -454,6 +462,16 @@ impl BrowserWindow {
         this.ui.window.add_action(&reader);
         application.set_accels_for_action("win.toggle-reader", &["<Primary><Shift>r"]);
 
+        let split = gio::SimpleAction::new("toggle-split", None);
+        let weak = Rc::downgrade(this);
+        split.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.toggle_split_view();
+            }
+        });
+        this.ui.window.add_action(&split);
+        application.set_accels_for_action("win.toggle-split", &["<Primary><Shift>Return"]);
+
         let library = gio::SimpleAction::new("toggle-library", None);
         let weak = Rc::downgrade(this);
         library.connect_activate(move |_, _| {
@@ -502,6 +520,38 @@ impl BrowserWindow {
         select: bool,
         private: bool,
     ) {
+        let view = self.build_web_view(private);
+        let container = GtkBox::new(Orientation::Horizontal, 1);
+        container.set_hexpand(true);
+        container.set_vexpand(true);
+        container.append(&view);
+        let id = self.state.borrow_mut().reserve_id(restored_id);
+        let title = restored_title.unwrap_or_else(|| "New Tab".to_owned());
+        let saved_uri = uri.to_owned();
+        self.ui.stack.add_named(&container, Some(&id.to_string()));
+
+        self.state.borrow_mut().tabs.push(Tab {
+            id,
+            title,
+            uri: saved_uri,
+            pinned,
+            private,
+            reader_mode: false,
+            view: view.clone(),
+            container,
+            split_view: None,
+        });
+        self.connect_view(id, &view);
+        view.load_uri(uri);
+        if select || self.state.borrow().active.is_none() {
+            self.activate(id);
+        } else {
+            self.render_tabs();
+        }
+        self.persist();
+    }
+
+    fn build_web_view(&self, private: bool) -> WebView {
         let preferences = self.state.borrow().preferences.clone();
         let content_manager = UserContentManager::new();
         configure_content_blocking(&content_manager, preferences.content_blocking);
@@ -518,28 +568,7 @@ impl BrowserWindow {
             .build();
         view.set_hexpand(true);
         view.set_vexpand(true);
-        let id = self.state.borrow_mut().reserve_id(restored_id);
-        let title = restored_title.unwrap_or_else(|| "New Tab".to_owned());
-        let saved_uri = uri.to_owned();
-        self.ui.stack.add_named(&view, Some(&id.to_string()));
-
-        self.state.borrow_mut().tabs.push(Tab {
-            id,
-            title,
-            uri: saved_uri,
-            pinned,
-            private,
-            reader_mode: false,
-            view: view.clone(),
-        });
-        self.connect_view(id, &view);
-        view.load_uri(uri);
-        if select || self.state.borrow().active.is_none() {
-            self.activate(id);
-        } else {
-            self.render_tabs();
-        }
-        self.persist();
+        view
     }
 
     fn connect_view(self: &Rc<Self>, id: TabId, view: &WebView) {
@@ -657,7 +686,7 @@ impl BrowserWindow {
     }
 
     fn close_active_tab(self: &Rc<Self>) {
-        let (view, replacement) = {
+        let (container, replacement) = {
             let mut state = self.state.borrow_mut();
             let Some(active) = state.active else {
                 return;
@@ -676,10 +705,10 @@ impl BrowserWindow {
                 })
                 .map(|tab| tab.id);
             state.active = replacement;
-            (removed.view, replacement)
+            (removed.container, replacement)
         };
 
-        self.ui.stack.remove(&view);
+        self.ui.stack.remove(&container);
         match replacement {
             Some(id) => self.activate(id),
             None => self.create_tab(BLANK_PAGE, false, None, None, true),
@@ -700,6 +729,40 @@ impl BrowserWindow {
         if let Some(view) = view {
             operation(&view);
         }
+    }
+
+    fn toggle_split_view(self: &Rc<Self>) {
+        let (id, uri, private, container, split_view) = {
+            let state = self.state.borrow();
+            let Some(tab) = state.active_tab() else {
+                return;
+            };
+            (
+                tab.id,
+                tab.uri.clone(),
+                tab.private,
+                tab.container.clone(),
+                tab.split_view.clone(),
+            )
+        };
+
+        if let Some(split_view) = split_view {
+            container.remove(&split_view);
+            if let Some(tab) = self.state.borrow_mut().tab_mut(id) {
+                tab.split_view = None;
+            }
+            self.ui.status.set_text("Split view closed");
+        } else {
+            let secondary = self.build_web_view(private);
+            container.set_homogeneous(true);
+            container.append(&secondary);
+            secondary.load_uri(&uri);
+            if let Some(tab) = self.state.borrow_mut().tab_mut(id) {
+                tab.split_view = Some(secondary);
+            }
+            self.ui.status.set_text("Split view opened");
+        }
+        self.render_tabs();
     }
 
     fn toggle_reader(self: &Rc<Self>) {
@@ -889,7 +952,9 @@ impl BrowserWindow {
             state
                 .tabs
                 .iter()
-                .map(|tab| tab.view.clone())
+                .flat_map(|tab| {
+                    std::iter::once(tab.view.clone()).chain(tab.split_view.iter().cloned())
+                })
                 .collect::<Vec<_>>()
         };
         self.normal_session
@@ -1062,13 +1127,21 @@ impl BrowserWindow {
                 state
                     .tabs
                     .iter()
-                    .map(|tab| (tab.id, tab.title.clone(), tab.pinned, tab.private))
+                    .map(|tab| {
+                        (
+                            tab.id,
+                            tab.title.clone(),
+                            tab.pinned,
+                            tab.private,
+                            tab.split_view.is_some(),
+                        )
+                    })
                     .collect::<Vec<_>>(),
                 state.active,
             )
         };
 
-        for (id, title, pinned, private) in tabs {
+        for (id, title, pinned, private, split) in tabs {
             let title = if pinned {
                 title.chars().next().unwrap_or('•').to_string()
             } else {
@@ -1078,6 +1151,11 @@ impl BrowserWindow {
                 format!("◒ {title}")
             } else {
                 title
+            };
+            let label = if split {
+                format!("▯ {label}")
+            } else {
+                label
             };
             let tab_button = Button::with_label(&label);
             tab_button.add_css_class("sable-tab");
