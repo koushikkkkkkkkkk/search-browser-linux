@@ -43,6 +43,8 @@ Sable's Firefox source tree is ready at:
 
 Next steps:
   1. Install the current Firefox build dependencies for CachyOS/Arch.
-  2. Review $target/.mozconfig after scripts/build_firefox.sh writes it.
-  3. Run: $root/scripts/build_firefox.sh "$target"
+  2. Create the Python 3.12 Mach interpreter: $root/scripts/setup_mach_python.sh
+  3. Bootstrap Firefox dependencies: $root/.venv-mach/bin/python "$target/mach" bootstrap
+  4. Review $target/.mozconfig after scripts/build_firefox.sh writes it.
+  5. Run: $root/scripts/build_firefox.sh "$target"
 EOF

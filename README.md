@@ -43,14 +43,23 @@ A Firefox build is large. Expect tens of gigabytes of free storage, a current Ru
 # 1. Fetch exactly the revision in config/gecko.lock and apply this overlay.
 ./scripts/bootstrap_firefox.sh
 
-# 2. Verify the patch anchors before spending time on a build.
+# 2. Mach currently needs Python 3.12, not Omarchy's system Python 3.14.
+#    This installs an isolated 3.12 runtime; it never changes /usr/bin/python.
+sudo pacman -S --needed uv
+./scripts/setup_mach_python.sh
+
+# 3. Install Firefox's native build dependencies in the Omarchy VM/container.
+#    Mach's own bootstrap knows the current Gecko revision.
+.venv-mach/bin/python .work/gecko/mach bootstrap
+
+# 4. Verify the patch anchors before spending time on a build.
 python3 scripts/apply_overlay.py --gecko .work/gecko --check
 
-# 3. Build and package a local developer artifact.
+# 5. Build and package a local developer artifact.
 ./scripts/build_firefox.sh .work/gecko
 ```
 
-`bootstrap_firefox.sh` intentionally does **not** invoke Firefox's interactive dependency bootstrapper and does not install packages. Review Arch's Firefox packaging dependencies and install them with Pacman first.
+`bootstrap_firefox.sh` intentionally does **not** invoke Firefox's interactive dependency bootstrapper and does not install packages. `setup_mach_python.sh` creates a Python 3.12 venv solely for Mach; it does not replace or downgrade Omarchy's system Python. Review Arch's Firefox packaging dependencies and install them with Pacman first.
 
 For an Arch package, review and run from `packaging/arch/`:
 

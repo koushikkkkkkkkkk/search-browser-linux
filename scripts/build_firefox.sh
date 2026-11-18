@@ -14,9 +14,30 @@ value() {
 app_name="$(value app_display_name)"
 remoting_name="$(value app_remoting_name)"
 app_id="$(value app_id)"
+mach_python="${MACH_PYTHON:-$root/.venv-mach/bin/python}"
 
 if [[ -z "$app_name" || -z "$remoting_name" || -z "$app_id" ]]; then
   echo "config/gecko.lock has incomplete Sable application identity" >&2
+  exit 2
+fi
+
+if [[ ! -x "$mach_python" ]]; then
+  cat >&2 <<EOF
+Firefox Mach must run under Python 3.12; the selected interpreter does not exist:
+  $mach_python
+
+On Omarchy/Arch, create the isolated interpreter first:
+  sudo pacman -S --needed uv
+  $root/scripts/setup_mach_python.sh
+
+Or point MACH_PYTHON at an existing Python 3.12 executable.
+EOF
+  exit 2
+fi
+
+mach_version="$($mach_python -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')"
+if [[ "$mach_version" != "3.12" ]]; then
+  echo "Firefox Mach needs Python 3.12 for this Gecko revision; got $mach_version from $mach_python" >&2
   exit 2
 fi
 
@@ -45,8 +66,8 @@ export MOZ_APP_REMOTINGNAME="$remoting_name"
 EOF
 
 cd "$gecko"
-./mach build
-./mach package
+"$mach_python" ./mach build
+"$mach_python" ./mach package
 
 artifact="$(find obj-sable/dist -maxdepth 1 -type f \( -name '*.tar.xz' -o -name '*.tar.bz2' -o -name '*.tar.zst' \) -print -quit || true)"
 if [[ -n "$artifact" ]]; then

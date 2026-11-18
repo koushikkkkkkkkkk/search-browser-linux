@@ -72,6 +72,14 @@ class OverlayTests(unittest.TestCase):
         self.assertNotIn("firefox", asset)
         self.assertNotIn("office commun", asset)
 
+    def test_build_uses_an_isolated_python_312_for_mach(self) -> None:
+        build = (ROOT / "scripts/build_firefox.sh").read_text(encoding="utf-8")
+        setup = (ROOT / "scripts/setup_mach_python.sh").read_text(encoding="utf-8")
+        self.assertIn('mach_python="${MACH_PYTHON:-$root/.venv-mach/bin/python}"', build)
+        self.assertIn('"$mach_python" ./mach build', build)
+        self.assertIn("uv python install 3.12", setup)
+        self.assertIn("uv venv --python 3.12", setup)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

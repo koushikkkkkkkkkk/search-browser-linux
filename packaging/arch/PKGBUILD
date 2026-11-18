@@ -44,8 +44,15 @@ EOF
 
 build() {
   cd "${srcdir}/gecko"
-  ./mach build
-  ./mach package
+  # Gecko at the pinned revision is not compatible with Python 3.14 Mach.
+  # Export MACH_PYTHON to an isolated Python 3.12 executable in a build chroot.
+  local mach_python="${MACH_PYTHON:-python3.12}"
+  command -v "${mach_python}" >/dev/null || {
+    echo "Python 3.12 is required; set MACH_PYTHON to its executable." >&2
+    return 1
+  }
+  "${mach_python}" ./mach build
+  "${mach_python}" ./mach package
 }
 
 package() {
