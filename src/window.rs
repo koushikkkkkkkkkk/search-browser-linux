@@ -21,7 +21,6 @@ use webkit6::{
 };
 
 const BLANK_PAGE: &str = "about:blank";
-const SEARCH_ENDPOINT: &str = "https://duckduckgo.com/?q=";
 
 struct Ui {
     window: ApplicationWindow,
@@ -1204,10 +1203,6 @@ fn append_download(container: &GtkBox, download: &DownloadRecord) {
     container.append(&label);
 }
 
-fn normalize_address(input: &str) -> String {
-    normalize_address_with_template(input, SEARCH_ENDPOINT)
-}
-
 fn normalize_address_with_template(input: &str, search_template: &str) -> String {
     let input = input.trim();
     if input.is_empty() {
@@ -1414,24 +1409,32 @@ fn display_host(uri: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{normalize_address, normalize_address_with_template, parse_bookmark_html, BLANK_PAGE};
+    use super::{normalize_address_with_template, parse_bookmark_html, BLANK_PAGE};
+
+    const DEFAULT_SEARCH_TEMPLATE: &str = "https://duckduckgo.com/?q={query}";
 
     #[test]
     fn turns_words_into_a_search() {
         assert_eq!(
-            normalize_address("quiet linux browser"),
+            normalize_address_with_template("quiet linux browser", DEFAULT_SEARCH_TEMPLATE),
             "https://duckduckgo.com/?q=quiet+linux+browser"
         );
     }
 
     #[test]
     fn recognizes_addresses() {
-        assert_eq!(normalize_address("example.com"), "https://example.com");
         assert_eq!(
-            normalize_address("http://localhost:3000"),
+            normalize_address_with_template("example.com", DEFAULT_SEARCH_TEMPLATE),
+            "https://example.com"
+        );
+        assert_eq!(
+            normalize_address_with_template("http://localhost:3000", DEFAULT_SEARCH_TEMPLATE),
             "http://localhost:3000"
         );
-        assert_eq!(normalize_address(""), BLANK_PAGE);
+        assert_eq!(
+            normalize_address_with_template("", DEFAULT_SEARCH_TEMPLATE),
+            BLANK_PAGE
+        );
     }
 
     #[test]
