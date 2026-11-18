@@ -7,7 +7,7 @@ use gtk::gio;
 use gtk::prelude::*;
 use gtk::{
     Align, Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, Dialog, Entry,
-    FileChooserAction, FileChooserNative, Label, Orientation, ResponseType, Revealer,
+    FileChooserAction, FileChooserNative, Label, Orientation, Overlay, ResponseType, Revealer,
     ScrolledWindow, Stack,
 };
 use std::cell::RefCell;
@@ -30,8 +30,10 @@ struct Ui {
     tab_list: GtkBox,
     tab_scroller: ScrolledWindow,
     stack: Stack,
-    address: Entry,
+    topbar: GtkBox,
+    command_scrim: GtkBox,
     status: Label,
+    address: Entry,
     library: Revealer,
     library_list: GtkBox,
     import_bookmarks: Button,
@@ -82,10 +84,11 @@ impl BrowserWindow {
 
         let side_header = GtkBox::new(Orientation::Horizontal, 4);
         side_header.set_widget_name("sable-sidebar-header");
-        let brand = Label::new(Some("SABLE"));
+        let brand = Label::new(Some("S"));
         brand.set_widget_name("sable-brand");
+        brand.set_tooltip_text(Some("Sable"));
         brand.set_halign(Align::Start);
-        brand.set_hexpand(true);
+        brand.set_hexpand(false);
         let new_tab = icon_button("+", "New tab", "sable-new-tab");
         let new_private = icon_button("◒", "New private tab", "sable-new-private");
         let layout_button = icon_button("⇆", "Move tabs between the side and top", "sable-layout");
@@ -119,8 +122,15 @@ impl BrowserWindow {
         page_card.set_vexpand(true);
 
         let top_tab_slot = GtkBox::new(Orientation::Vertical, 0);
+        top_tab_slot.set_widget_name("sable-top-tab-slot");
+        // Search raises its one address field over the page instead of keeping
+        // a permanent toolbar. The navigation buttons remain attached to this
+        // command surface for keyboard/action parity, but CSS keeps the
+        // focused field as the only visible command affordance.
         let topbar = GtkBox::new(Orientation::Horizontal, 3);
         topbar.set_widget_name("sable-topbar");
+        topbar.set_halign(Align::Center);
+        topbar.set_valign(Align::Center);
         let top_new_tab = icon_button("+", "New tab", "sable-new-tab");
         let top_new_private = icon_button("◒", "New private tab", "sable-new-private");
         let top_close_tab = icon_button("×", "Close current tab", "sable-close");
@@ -134,6 +144,7 @@ impl BrowserWindow {
         let address = Entry::new();
         address.set_widget_name("sable-address");
         address.set_hexpand(true);
+        address.set_width_request(560);
         address.set_placeholder_text(Some("Search or enter an address"));
         let bookmark = icon_button("☆", "Bookmark this page", "sable-bookmark");
         let downloads_button = icon_button("⇩", "Downloads", "sable-downloads");
@@ -153,6 +164,23 @@ impl BrowserWindow {
         topbar.append(&downloads_button);
         topbar.append(&library_button);
         topbar.append(&settings_button);
+        for control in [
+            &top_new_tab,
+            &top_new_private,
+            &top_close_tab,
+            &top_reader,
+            &top_split,
+            &top_layout_button,
+            &back,
+            &forward,
+            &reload,
+            &bookmark,
+            &downloads_button,
+            &library_button,
+            &settings_button,
+        ] {
+            control.set_visible(false);
+        }
 
         let content_row = GtkBox::new(Orientation::Horizontal, 0);
         content_row.set_hexpand(true);
@@ -189,13 +217,23 @@ impl BrowserWindow {
         library.set_child(Some(&library_box));
         content_row.append(&library);
 
+        let content_overlay = Overlay::new();
+        content_overlay.set_hexpand(true);
+        content_overlay.set_vexpand(true);
+        content_overlay.set_child(Some(&content_row));
+        let command_scrim = GtkBox::new(Orientation::Vertical, 0);
+        command_scrim.set_widget_name("sable-command-scrim");
+        command_scrim.set_hexpand(true);
+        command_scrim.set_vexpand(true);
+        content_overlay.add_overlay(&command_scrim);
+        content_overlay.add_overlay(&topbar);
+
         let status = Label::new(Some("Ready"));
         status.set_widget_name("sable-status");
         status.set_halign(Align::Start);
 
         page_card.append(&top_tab_slot);
-        page_card.append(&topbar);
-        page_card.append(&content_row);
+        page_card.append(&content_overlay);
         page_card.append(&status);
         page_area.append(&page_card);
         root.append(&sidebar);
@@ -210,8 +248,10 @@ impl BrowserWindow {
             tab_list,
             tab_scroller,
             stack,
-            address,
+            topbar,
+            command_scrim,
             status,
+            address,
             library,
             library_list,
             import_bookmarks,
@@ -224,6 +264,19 @@ impl BrowserWindow {
             extensions_directory,
             ui,
         });
+        // Search keeps page chrome out of the page's way. Sable follows that
+        // model with a transient over-page command field invoked by shortcuts.
+        browser.ui.topbar.set_visible(false);
+        browser.ui.command_scrim.set_visible(false);
+        browser.ui.status.set_visible(false);
+        let dismiss_scrim = gtk::GestureClick::new();
+        let weak = Rc::downgrade(&browser);
+        dismiss_scrim.connect_pressed(move |_, _, _, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.dismiss_command_bar();
+            }
+        });
+        browser.ui.command_scrim.add_controller(dismiss_scrim);
 
         BrowserWindow::connect_actions(
             &browser,
@@ -284,6 +337,7 @@ impl BrowserWindow {
         new_tab.connect_clicked(move |_| {
             if let Some(browser) = weak.upgrade() {
                 browser.create_tab(BLANK_PAGE, false, None, None, true);
+                browser.show_command_bar();
             }
         });
 
@@ -291,6 +345,7 @@ impl BrowserWindow {
         new_private.connect_clicked(move |_| {
             if let Some(browser) = weak.upgrade() {
                 browser.create_private_tab();
+                browser.show_command_bar();
             }
         });
 
@@ -298,6 +353,7 @@ impl BrowserWindow {
         top_new_tab.connect_clicked(move |_| {
             if let Some(browser) = weak.upgrade() {
                 browser.create_tab(BLANK_PAGE, false, None, None, true);
+                browser.show_command_bar();
             }
         });
 
@@ -305,6 +361,7 @@ impl BrowserWindow {
         top_new_private.connect_clicked(move |_| {
             if let Some(browser) = weak.upgrade() {
                 browser.create_private_tab();
+                browser.show_command_bar();
             }
         });
 
@@ -419,6 +476,7 @@ impl BrowserWindow {
         new_tab.connect_activate(move |_, _| {
             if let Some(browser) = weak.upgrade() {
                 browser.create_tab(BLANK_PAGE, false, None, None, true);
+                browser.show_command_bar();
             }
         });
         this.ui.window.add_action(&new_tab);
@@ -429,6 +487,7 @@ impl BrowserWindow {
         private_tab.connect_activate(move |_, _| {
             if let Some(browser) = weak.upgrade() {
                 browser.create_private_tab();
+                browser.show_command_bar();
             }
         });
         this.ui.window.add_action(&private_tab);
@@ -448,12 +507,70 @@ impl BrowserWindow {
         let weak = Rc::downgrade(this);
         focus_address.connect_activate(move |_, _| {
             if let Some(browser) = weak.upgrade() {
-                browser.ui.address.grab_focus();
-                browser.ui.address.select_region(0, -1);
+                browser.show_command_bar();
             }
         });
         this.ui.window.add_action(&focus_address);
         application.set_accels_for_action("win.focus-address", &["<Primary>l"]);
+
+        let go_back = gio::SimpleAction::new("go-back", None);
+        let weak = Rc::downgrade(this);
+        go_back.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.with_active_view(|view| {
+                    if view.can_go_back() {
+                        view.go_back();
+                    }
+                });
+            }
+        });
+        this.ui.window.add_action(&go_back);
+        application.set_accels_for_action("win.go-back", &["<Alt>Left"]);
+
+        let go_forward = gio::SimpleAction::new("go-forward", None);
+        let weak = Rc::downgrade(this);
+        go_forward.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.with_active_view(|view| {
+                    if view.can_go_forward() {
+                        view.go_forward();
+                    }
+                });
+            }
+        });
+        this.ui.window.add_action(&go_forward);
+        application.set_accels_for_action("win.go-forward", &["<Alt>Right"]);
+
+        let reload = gio::SimpleAction::new("reload", None);
+        let weak = Rc::downgrade(this);
+        reload.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.with_active_view(|view| view.reload());
+            }
+        });
+        this.ui.window.add_action(&reload);
+        application.set_accels_for_action("win.reload", &["<Primary>r"]);
+
+        let bookmark = gio::SimpleAction::new("toggle-bookmark", None);
+        let weak = Rc::downgrade(this);
+        bookmark.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.toggle_bookmark();
+            }
+        });
+        this.ui.window.add_action(&bookmark);
+        application.set_accels_for_action("win.toggle-bookmark", &["<Primary>d"]);
+
+        let downloads = gio::SimpleAction::new("show-downloads", None);
+        let weak = Rc::downgrade(this);
+        downloads.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.ui.library.set_reveal_child(true);
+                browser.refresh_library();
+            }
+        });
+        this.ui.window.add_action(&downloads);
+        application.set_accels_for_action("win.show-downloads", &["<Primary><Shift>j"]);
 
         let reader = gio::SimpleAction::new("toggle-reader", None);
         let weak = Rc::downgrade(this);
@@ -487,7 +604,28 @@ impl BrowserWindow {
             }
         });
         this.ui.window.add_action(&library);
-        application.set_accels_for_action("win.toggle-library", &["<Primary><Shift>h"]);
+        application
+            .set_accels_for_action("win.toggle-library", &["<Primary><Shift>h", "<Primary>y"]);
+
+        let settings = gio::SimpleAction::new("show-settings", None);
+        let weak = Rc::downgrade(this);
+        settings.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.show_settings();
+            }
+        });
+        this.ui.window.add_action(&settings);
+        application.set_accels_for_action("win.show-settings", &["<Primary>comma"]);
+
+        let dismiss_command_bar = gio::SimpleAction::new("dismiss-command-bar", None);
+        let weak = Rc::downgrade(this);
+        dismiss_command_bar.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.dismiss_command_bar();
+            }
+        });
+        this.ui.window.add_action(&dismiss_command_bar);
+        application.set_accels_for_action("win.dismiss-command-bar", &["Escape"]);
     }
 
     fn restore_session(this: &Rc<Self>, tabs: Vec<SavedTab>, active: Option<TabId>) {
@@ -720,11 +858,24 @@ impl BrowserWindow {
         self.persist();
     }
 
+    fn show_command_bar(&self) {
+        self.ui.command_scrim.set_visible(true);
+        self.ui.topbar.set_visible(true);
+        self.ui.address.grab_focus();
+        self.ui.address.select_region(0, -1);
+    }
+
+    fn dismiss_command_bar(&self) {
+        self.ui.topbar.set_visible(false);
+        self.ui.command_scrim.set_visible(false);
+    }
+
     fn navigate_active(&self, input: &str) {
         let search_template = self.state.borrow().preferences.search_template.clone();
         let uri = normalize_address_with_template(input, &search_template);
         self.with_active_view(|view| view.load_uri(&uri));
         self.ui.status.set_text("Loading…");
+        self.dismiss_command_bar();
     }
 
     fn with_active_view(&self, operation: impl FnOnce(&WebView)) {

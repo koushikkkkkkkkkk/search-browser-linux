@@ -35,7 +35,7 @@ cargo run --release
 
 ## What opens
 
-Sable starts as its own application with a blank page. Type an address in the central field, or type words to search DuckDuckGo. Search URL, JavaScript, lightweight element hiding, permissions, WebKit credential storage, and download location are configurable through the settings button. The first normal tab is persisted automatically; session, bookmarks, history, and preferences live only in:
+Sable starts as its own application with a blank page. Press `Ctrl+L` (or open a new tab) to raise the central command field, then type an address or words to search DuckDuckGo. Search URL, JavaScript, lightweight element hiding, permissions, WebKit credential storage, and download location are configurable through Settings (`Ctrl+,`). The first normal tab is persisted automatically; session, bookmarks, history, and preferences live only in:
 
 ```text
 $XDG_DATA_HOME/sable/
@@ -59,19 +59,19 @@ CSS files are installed as WebKit user styles and JavaScript files run at docume
 
 | Control | Action |
 |---|---|
-| `+` or `Ctrl+T` | New normal tab |
-| `◒` or `Ctrl+Shift+T` | New tab in an ephemeral private WebKit session |
-| `×` or `Ctrl+W` | Close the current tab |
-| `Ctrl+L` | Focus the omnibox |
-| `Aa` or `Ctrl+Shift+R` | Toggle reader styling on the current page |
-| `▯` or `Ctrl+Shift+Enter` | Open or close a side-by-side live WebKit pane for the current tab |
+| `+` or `Ctrl+T` | New normal tab and raise the command field |
+| `◒` or `Ctrl+Shift+T` | New tab in an ephemeral private WebKit session and raise the command field |
+| `Ctrl+W` | Close the current tab |
+| `Ctrl+L` / `Escape` | Raise / dismiss the centred over-page omnibox |
+| `Ctrl+Shift+R` | Toggle reader styling on the current page |
+| `Ctrl+Shift+Enter` | Open or close a side-by-side live WebKit pane for the current tab |
 | `⇆` | Move the native tab rail between the side and top |
-| `←` / `→` / `↻` | Back / forward / reload |
-| `☆` | Add or remove the current normal page from bookmarks |
-| `⇩` | Open the in-session download list |
-| `☷` or `Ctrl+Shift+H` | Open history, bookmarks, downloads, and bookmark import |
-| `⚙` | Configure search, privacy defaults, credentials, extensions, and download location |
-| Address field + Enter | Navigate or search |
+| `Alt+Left` / `Alt+Right` / `Ctrl+R` | Back / forward / reload |
+| `Ctrl+D` | Add or remove the current normal page from bookmarks |
+| `Ctrl+Shift+J` | Open the in-session download list |
+| `Ctrl+Y` or `Ctrl+Shift+H` | Open history, bookmarks, downloads, and bookmark import |
+| `Ctrl+,` | Configure search, privacy defaults, credentials, extensions, and download location |
+| Command field + Enter | Navigate or search |
 
 ## Dependencies
 

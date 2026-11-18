@@ -1,8 +1,9 @@
 use gtk::gdk;
 
 pub const CSS: &str = r#"
-/* Search-derived Linux chrome. Keep all app-specific colours and measurements
- * here so visual changes remain deliberate and reviewable. */
+/* Search-derived Linux chrome. Values below are transcribed from Search's
+ * Design.swift metrics/palette: frame 0.955, hairline 0.91, card edge 0.08,
+ * card shadow 0.07, 232px side rail, 28px side rows, and 8/10px card geometry. */
 window {
   background: #f4f4f4;
   color: #171717;
@@ -17,19 +18,37 @@ window {
   min-width: 232px;
   background: #f4f4f4;
   border-right: 1px solid #e8e8e8;
-  padding: 8px;
+  padding: 8px 10px;
 }
 
 #sable-sidebar-header {
-  min-height: 36px;
-  margin: 0 0 7px;
+  min-height: 52px;
+  margin: 0;
+  spacing: 4px;
+}
+
+/* Sable's distinct mark occupies the same restrained 30px tile rhythm as
+ * Search's pinned tiles, without reusing Search branding or macOS controls. */
+#sable-brand,
+#sable-sidebar-header button {
+  min-width: 30px;
+  min-height: 30px;
+  border-radius: 9px;
 }
 
 #sable-brand {
-  color: #171717;
-  font-size: 13px;
+  background: #ececec;
+  color: #8c8c8c;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+}
+
+#sable-sidebar-header button {
+  background: #ececec;
+}
+
+#sable-sidebar-header button:hover {
+  background: #e9e9e9;
 }
 
 #sable-tab-scroll,
@@ -37,12 +56,23 @@ window {
   background: transparent;
 }
 
+#sable-top-tab-slot {
+  min-height: 28px;
+  padding: 4px 8px;
+  border-bottom: 1px solid #e8e8e8;
+  background: #ffffff;
+}
+
+#sable-top-tab-slot .sable-tab {
+  margin: 0 1px;
+}
+
 .sable-tab {
-  min-height: 32px;
+  min-height: 28px;
   margin: 1px 0;
-  padding: 0 8px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 9px;
   background: transparent;
   box-shadow: none;
   color: #8c8c8c;
@@ -56,7 +86,8 @@ window {
 }
 
 .sable-tab.active {
-  background: #dbdbdb;
+  /* sideWash on Search's 0.955 frame: black at 0.0628 alpha */
+  background: #e4e4e4;
   color: #171717;
 }
 
@@ -114,26 +145,29 @@ window {
 
 #sable-page-card {
   background: #ffffff;
-  border: 1px solid #e8e8e8;
+  border: 1px solid rgba(23, 23, 23, 0.08);
   border-radius: 10px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.07);
+}
+
+/* The command field is raised above the page, as Search's over-page
+ * omnibox is. It is intentionally the only item in this surface. */
+#sable-command-scrim {
+  background: rgba(255, 255, 255, 0.74);
 }
 
 #sable-topbar {
-  min-height: 52px;
-  padding: 0 10px;
-  border-bottom: 1px solid #e8e8e8;
-  background: #f4f4f4;
+  background: transparent;
 }
 
 #sable-address {
-  min-height: 32px;
+  min-height: 50px;
   min-width: 240px;
   max-width: 560px;
-  padding: 0 10px;
-  margin: 0 8px;
+  padding: 0 22px;
+  margin: 0;
   border: 1px solid #e8e8e8;
-  border-radius: 8px;
+  border-radius: 14px;
   background: #ffffff;
   color: #171717;
   box-shadow: none;
@@ -188,7 +222,6 @@ window {
   window,
   #sable-root,
   #sable-sidebar,
-  #sable-topbar,
   .sable-status {
     background: #131313;
     color: #ededed;
@@ -198,10 +231,13 @@ window {
     border-right-color: #333333;
   }
 
-  #sable-brand { color: #ededed; }
+  #sable-top-tab-slot { background: #1c1c1c; border-bottom-color: #333333; }
+  #sable-brand { background: #1d1d1d; color: #949494; }
+  #sable-sidebar-header button { background: #1d1d1d; }
+  #sable-sidebar-header button:hover { background: #212121; }
   .sable-tab { color: #949494; }
   .sable-tab:hover { background: #212121; color: #ededed; }
-  .sable-tab.active { background: #303030; color: #ededed; }
+  .sable-tab.active { background: #272727; color: #ededed; }
   .sable-tab-private { color: #facc15; }
 
   #sable-new-tab,
@@ -232,10 +268,10 @@ window {
   #sable-bookmark:hover,
   #sable-library:hover { background: #363636; color: #ededed; }
 
+  #sable-command-scrim { background: rgba(28, 28, 28, 0.74); }
   #sable-page-card,
   #sable-address,
   #sable-panel { background: #1c1c1c; border-color: #333333; color: #ededed; }
-  #sable-topbar { border-bottom-color: #333333; }
   #sable-address { color: #ededed; }
   #sable-address:focus { border-color: #ededed; box-shadow: 0 0 0 2px rgba(237, 237, 237, 0.75); }
   .sable-panel-title, .sable-panel-row { color: #ededed; }
@@ -254,5 +290,46 @@ pub fn install() {
             &provider,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CSS;
+
+    #[test]
+    fn keeps_the_measured_search_layout_tokens() {
+        for token in [
+            "min-width: 232px;",
+            "min-height: 28px;",
+            "padding: 8px;",
+            "border-radius: 10px;",
+            "max-width: 560px;",
+            "min-height: 50px;",
+            "border-radius: 14px;",
+            "box-shadow: 0 1px 6px rgba(0, 0, 0, 0.07);",
+        ] {
+            assert!(
+                CSS.contains(token),
+                "missing visual reference token: {token}"
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_light_and_dark_reference_palette_steps() {
+        for token in [
+            "background: #f4f4f4;",
+            "background: #ffffff;",
+            "color: #171717;",
+            "background: #131313;",
+            "background: #1c1c1c;",
+            "color: #ededed;",
+        ] {
+            assert!(
+                CSS.contains(token),
+                "missing palette reference token: {token}"
+            );
+        }
     }
 }
