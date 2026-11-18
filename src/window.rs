@@ -1152,11 +1152,7 @@ impl BrowserWindow {
             } else {
                 title
             };
-            let label = if split {
-                format!("▯ {label}")
-            } else {
-                label
-            };
+            let label = if split { format!("▯ {label}") } else { label };
             let tab_button = Button::with_label(&label);
             tab_button.add_css_class("sable-tab");
             if active == Some(id) {
