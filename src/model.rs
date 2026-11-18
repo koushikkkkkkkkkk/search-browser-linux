@@ -10,6 +10,7 @@ pub struct Preferences {
     pub javascript_enabled: bool,
     pub content_blocking: bool,
     pub allow_permission_requests: bool,
+    pub persistent_credentials: bool,
     pub download_directory: String,
 }
 
@@ -20,6 +21,7 @@ impl Default for Preferences {
             javascript_enabled: true,
             content_blocking: true,
             allow_permission_requests: false,
+            persistent_credentials: true,
             download_directory: default_download_directory(),
         }
     }

@@ -7,7 +7,8 @@ use gtk::prelude::*;
 use gtk::gio;
 use gtk::{
     Align, Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, Dialog, Entry,
-    Label, Orientation, ResponseType, Revealer, ScrolledWindow, Stack,
+    FileChooserAction, FileChooserNative, Label, Orientation, ResponseType, Revealer,
+    ScrolledWindow, Stack,
 };
 use std::cell::RefCell;
 use std::fs;
@@ -34,6 +35,7 @@ struct Ui {
     status: Label,
     library: Revealer,
     library_list: GtkBox,
+    import_bookmarks: Button,
 }
 
 pub struct BrowserWindow {
@@ -53,8 +55,11 @@ impl BrowserWindow {
         let layout = saved.layout.clone();
         let normal_session = NetworkSession::default().expect("WebKit did not provide a network session");
         normal_session.set_itp_enabled(true);
+        normal_session
+            .set_persistent_credential_storage_enabled(preferences.persistent_credentials);
         let private_session = NetworkSession::new_ephemeral();
         private_session.set_itp_enabled(true);
+        private_session.set_persistent_credential_storage_enabled(false);
 
         let window = ApplicationWindow::builder()
             .application(application)
@@ -160,10 +165,17 @@ impl BrowserWindow {
         library.set_reveal_child(false);
         let library_box = GtkBox::new(Orientation::Vertical, 0);
         library_box.set_widget_name("sable-panel");
+        let library_header = GtkBox::new(Orientation::Horizontal, 6);
         let library_title = Label::new(Some("Library"));
         library_title.add_css_class("sable-panel-title");
         library_title.set_halign(Align::Start);
-        library_box.append(&library_title);
+        library_title.set_hexpand(true);
+        let import_bookmarks = Button::with_label("Import");
+        import_bookmarks.add_css_class("sable-panel-row");
+        import_bookmarks.set_tooltip_text(Some("Import bookmarks.html from another browser"));
+        library_header.append(&library_title);
+        library_header.append(&import_bookmarks);
+        library_box.append(&library_header);
         let library_scroll = ScrolledWindow::new();
         library_scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         library_scroll.set_vexpand(true);
@@ -198,6 +210,7 @@ impl BrowserWindow {
             status,
             library,
             library_list,
+            import_bookmarks,
         };
         let browser = Rc::new(Self {
             store,
@@ -371,6 +384,13 @@ impl BrowserWindow {
         settings.connect_clicked(move |_| {
             if let Some(browser) = weak.upgrade() {
                 browser.show_settings();
+            }
+        });
+
+        let weak = Rc::downgrade(this);
+        this.ui.import_bookmarks.connect_clicked(move |_| {
+            if let Some(browser) = weak.upgrade() {
+                browser.choose_bookmark_import();
             }
         });
 
@@ -732,6 +752,52 @@ impl BrowserWindow {
         }
     }
 
+    fn choose_bookmark_import(self: &Rc<Self>) {
+        let chooser = FileChooserNative::builder()
+            .title("Import browser bookmarks")
+            .transient_for(&self.ui.window)
+            .action(FileChooserAction::Open)
+            .accept_label("Import")
+            .cancel_label("Cancel")
+            .build();
+        let weak = Rc::downgrade(self);
+        chooser.connect_response(move |chooser, response| {
+            if response == ResponseType::Accept {
+                if let (Some(browser), Some(file)) = (weak.upgrade(), chooser.file()) {
+                    if let Some(path) = file.path() {
+                        browser.import_bookmarks_from_path(&path);
+                    }
+                }
+            }
+            chooser.destroy();
+        });
+        chooser.show();
+    }
+
+    fn import_bookmarks_from_path(&self, path: &Path) {
+        let Ok(contents) = fs::read_to_string(path) else {
+            self.ui.status.set_text("Could not read the bookmark export");
+            return;
+        };
+        let imported = parse_bookmark_html(&contents, unix_time());
+        let added = {
+            let mut state = self.state.borrow_mut();
+            let mut added = 0;
+            for bookmark in imported {
+                if !state.bookmarks.iter().any(|saved| saved.uri == bookmark.uri) {
+                    state.bookmarks.push(bookmark);
+                    added += 1;
+                }
+            }
+            added
+        };
+        self.persist();
+        self.ui.status.set_text(&format!("Imported {added} bookmarks"));
+        if self.ui.library.reveals_child() {
+            self.refresh_library();
+        }
+    }
+
     fn show_settings(self: &Rc<Self>) {
         let preferences = self.state.borrow().preferences.clone();
         let dialog = Dialog::builder()
@@ -772,9 +838,12 @@ impl BrowserWindow {
         content_blocking.set_active(preferences.content_blocking);
         let permissions = CheckButton::with_label("Automatically allow site permission requests");
         permissions.set_active(preferences.allow_permission_requests);
+        let credentials = CheckButton::with_label("Let WebKit remember website credentials");
+        credentials.set_active(preferences.persistent_credentials);
         content.append(&javascript);
         content.append(&content_blocking);
         content.append(&permissions);
+        content.append(&credentials);
 
         let weak = Rc::downgrade(self);
         dialog.connect_response(move |dialog, response| {
@@ -792,6 +861,7 @@ impl BrowserWindow {
                     next.javascript_enabled = javascript.is_active();
                     next.content_blocking = content_blocking.is_active();
                     next.allow_permission_requests = permissions.is_active();
+                    next.persistent_credentials = credentials.is_active();
                     browser.apply_preferences(next);
                 }
             }
@@ -806,6 +876,10 @@ impl BrowserWindow {
             state.preferences = preferences.clone();
             state.tabs.iter().map(|tab| tab.view.clone()).collect::<Vec<_>>()
         };
+        self.normal_session
+            .set_persistent_credential_storage_enabled(preferences.persistent_credentials);
+        self.private_session
+            .set_persistent_credential_storage_enabled(false);
         for view in views {
             if let Some(settings) = webkit6::prelude::WebViewExt::settings(&view) {
                 configure_web_settings(&settings, &preferences);
@@ -979,8 +1053,13 @@ impl BrowserWindow {
         };
 
         for (id, title, pinned, private) in tabs {
-            let label = if pinned {
+            let title = if pinned {
                 title.chars().next().unwrap_or('•').to_string()
+            } else {
+                title
+            };
+            let label = if private {
+                format!("◒ {title}")
             } else {
                 title
             };
@@ -1148,6 +1227,69 @@ fn normalize_address_with_template(input: &str, search_template: &str) -> String
     format!("https://{input}")
 }
 
+fn parse_bookmark_html(contents: &str, imported_at: u64) -> Vec<Bookmark> {
+    let mut bookmarks = Vec::new();
+    for line in contents.lines() {
+        let lower = line.to_ascii_lowercase();
+        let Some(anchor) = lower.find("<a ") else {
+            continue;
+        };
+        let Some(href_start) = lower[anchor..].find("href=\"") else {
+            continue;
+        };
+        let href_start = anchor + href_start + "href=\"".len();
+        let Some(href_end) = contents[href_start..].find('"') else {
+            continue;
+        };
+        let href_end = href_start + href_end;
+        let uri = html_unescape(&contents[href_start..href_end]);
+        if uri.is_empty() || !uri.contains(':') {
+            continue;
+        }
+        let title_start = contents[href_end..]
+            .find('>')
+            .map(|offset| href_end + offset + 1);
+        let title_end = lower[href_end..]
+            .find("</a>")
+            .map(|offset| href_end + offset);
+        let title = match (title_start, title_end) {
+            (Some(start), Some(end)) if end >= start => html_unescape(&strip_html(&contents[start..end])),
+            _ => uri.clone(),
+        };
+        if !bookmarks.iter().any(|bookmark: &Bookmark| bookmark.uri == uri) {
+            bookmarks.push(Bookmark {
+                title: if title.is_empty() { uri.clone() } else { title },
+                uri,
+                created_at: imported_at,
+            });
+        }
+    }
+    bookmarks
+}
+
+fn strip_html(value: &str) -> String {
+    let mut result = String::new();
+    let mut in_tag = false;
+    for character in value.chars() {
+        match character {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => result.push(character),
+            _ => {}
+        }
+    }
+    result.trim().to_owned()
+}
+
+fn html_unescape(value: &str) -> String {
+    value
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+}
+
 fn web_settings(preferences: &Preferences) -> Settings {
     let settings = Settings::new();
     configure_web_settings(&settings, preferences);
@@ -1272,7 +1414,7 @@ fn display_host(uri: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{normalize_address, BLANK_PAGE};
+    use super::{normalize_address, normalize_address_with_template, parse_bookmark_html, BLANK_PAGE};
 
     #[test]
     fn turns_words_into_a_search() {
@@ -1290,5 +1432,25 @@ mod tests {
             "http://localhost:3000"
         );
         assert_eq!(normalize_address(""), BLANK_PAGE);
+    }
+
+    #[test]
+    fn uses_the_configured_search_template() {
+        assert_eq!(
+            normalize_address_with_template("sable browser", "https://search.example/?term={query}"),
+            "https://search.example/?term=sable+browser"
+        );
+    }
+
+    #[test]
+    fn imports_standard_netscape_bookmark_exports() {
+        let bookmarks = parse_bookmark_html(
+            r#"<DT><A HREF="https://example.com/?a=1&amp;b=2">Example <B>bookmark</B></A>"#,
+            42,
+        );
+        assert_eq!(bookmarks.len(), 1);
+        assert_eq!(bookmarks[0].title, "Example bookmark");
+        assert_eq!(bookmarks[0].uri, "https://example.com/?a=1&b=2");
+        assert_eq!(bookmarks[0].created_at, 42);
     }
 }
