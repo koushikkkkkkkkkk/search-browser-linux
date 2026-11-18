@@ -3,6 +3,39 @@ use webkit6::WebView;
 
 pub type TabId = u64;
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preferences {
+    pub search_template: String,
+    pub javascript_enabled: bool,
+    pub content_blocking: bool,
+    pub allow_permission_requests: bool,
+    pub download_directory: String,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            search_template: "https://duckduckgo.com/?q={query}".to_owned(),
+            javascript_enabled: true,
+            content_blocking: true,
+            allow_permission_requests: false,
+            download_directory: default_download_directory(),
+        }
+    }
+}
+
+fn default_download_directory() -> String {
+    std::env::var("XDG_DOWNLOAD_DIR")
+        .ok()
+        .filter(|value| !value.is_empty() && value != "$HOME/Downloads")
+        .unwrap_or_else(|| {
+            std::env::var("HOME")
+                .map(|home| format!("{home}/Downloads"))
+                .unwrap_or_else(|_| "Downloads".to_owned())
+        })
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum TabLayout {
     #[default]
@@ -26,7 +59,17 @@ pub struct Tab {
     pub uri: String,
     pub pinned: bool,
     pub private: bool,
+    pub reader_mode: bool,
     pub view: WebView,
+}
+
+#[derive(Debug, Clone)]
+pub struct DownloadRecord {
+    pub uri: String,
+    pub filename: String,
+    pub received_bytes: u64,
+    pub finished: bool,
+    pub failed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -56,17 +99,26 @@ pub struct BrowserState {
     pub layout: TabLayout,
     pub bookmarks: Vec<Bookmark>,
     pub history: Vec<HistoryEntry>,
+    pub preferences: Preferences,
+    pub downloads: Vec<DownloadRecord>,
     next_tab_id: TabId,
 }
 
 impl BrowserState {
-    pub fn new(bookmarks: Vec<Bookmark>, history: Vec<HistoryEntry>, layout: TabLayout) -> Self {
+    pub fn new(
+        bookmarks: Vec<Bookmark>,
+        history: Vec<HistoryEntry>,
+        layout: TabLayout,
+        preferences: Preferences,
+    ) -> Self {
         Self {
             tabs: Vec::new(),
             active: None,
             layout,
             bookmarks,
             history,
+            preferences,
+            downloads: Vec::new(),
             next_tab_id: 1,
         }
     }

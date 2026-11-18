@@ -1,14 +1,23 @@
-use crate::model::{Bookmark, BrowserState, HistoryEntry, SavedTab, Tab, TabId, TabLayout};
+use crate::model::{
+    Bookmark, BrowserState, DownloadRecord, HistoryEntry, Preferences, SavedTab, Tab, TabId,
+    TabLayout,
+};
 use crate::storage::{unix_time, Store};
 use gtk::prelude::*;
+use gtk::gio;
 use gtk::{
-    Align, Application, ApplicationWindow, Box as GtkBox, Button, Entry, Label, Orientation,
-    Revealer, ScrolledWindow, Stack,
+    Align, Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, Dialog, Entry,
+    Label, Orientation, ResponseType, Revealer, ScrolledWindow, Stack,
 };
 use std::cell::RefCell;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use webkit6::prelude::*;
-use webkit6::{LoadEvent, WebView};
+use webkit6::{
+    LoadEvent, NetworkSession, Settings, UserContentInjectedFrames, UserContentManager,
+    UserStyleLevel, UserStyleSheet, WebView,
+};
 
 const BLANK_PAGE: &str = "about:blank";
 const SEARCH_ENDPOINT: &str = "https://duckduckgo.com/?q=";
@@ -30,6 +39,8 @@ struct Ui {
 pub struct BrowserWindow {
     store: Store,
     state: RefCell<BrowserState>,
+    normal_session: NetworkSession,
+    private_session: NetworkSession,
     ui: Ui,
 }
 
@@ -38,7 +49,12 @@ impl BrowserWindow {
         let saved = store.load_session();
         let bookmarks = store.load_bookmarks();
         let history = store.load_history();
+        let preferences = store.load_preferences();
         let layout = saved.layout.clone();
+        let normal_session = NetworkSession::default().expect("WebKit did not provide a network session");
+        normal_session.set_itp_enabled(true);
+        let private_session = NetworkSession::new_ephemeral();
+        private_session.set_itp_enabled(true);
 
         let window = ApplicationWindow::builder()
             .application(application)
@@ -64,9 +80,11 @@ impl BrowserWindow {
         brand.set_halign(Align::Start);
         brand.set_hexpand(true);
         let new_tab = icon_button("+", "New tab", "sable-new-tab");
+        let new_private = icon_button("◒", "New private tab", "sable-new-private");
         let layout_button = icon_button("⇆", "Move tabs between the side and top", "sable-layout");
         side_header.append(&brand);
         side_header.append(&new_tab);
+        side_header.append(&new_private);
         side_header.append(&layout_button);
         sidebar.append(&side_header);
 
@@ -97,7 +115,9 @@ impl BrowserWindow {
         let topbar = GtkBox::new(Orientation::Horizontal, 3);
         topbar.set_widget_name("sable-topbar");
         let top_new_tab = icon_button("+", "New tab", "sable-new-tab");
+        let top_new_private = icon_button("◒", "New private tab", "sable-new-private");
         let top_close_tab = icon_button("×", "Close current tab", "sable-close");
+        let top_reader = icon_button("Aa", "Toggle reader view", "sable-reader");
         let top_layout_button =
             icon_button("⇆", "Move tabs between the side and top", "sable-layout");
         let back = icon_button("←", "Back", "sable-back");
@@ -108,16 +128,22 @@ impl BrowserWindow {
         address.set_hexpand(true);
         address.set_placeholder_text(Some("Search or enter an address"));
         let bookmark = icon_button("☆", "Bookmark this page", "sable-bookmark");
+        let downloads_button = icon_button("⇩", "Downloads", "sable-downloads");
         let library_button = icon_button("☷", "History and bookmarks", "sable-library");
+        let settings_button = icon_button("⚙", "Settings", "sable-settings");
         topbar.append(&top_new_tab);
+        topbar.append(&top_new_private);
         topbar.append(&top_close_tab);
+        topbar.append(&top_reader);
         topbar.append(&top_layout_button);
         topbar.append(&back);
         topbar.append(&forward);
         topbar.append(&reload);
         topbar.append(&address);
         topbar.append(&bookmark);
+        topbar.append(&downloads_button);
         topbar.append(&library_button);
+        topbar.append(&settings_button);
 
         let content_row = GtkBox::new(Orientation::Horizontal, 0);
         content_row.set_hexpand(true);
@@ -175,23 +201,33 @@ impl BrowserWindow {
         };
         let browser = Rc::new(Self {
             store,
-            state: RefCell::new(BrowserState::new(bookmarks, history, layout)),
+            state: RefCell::new(BrowserState::new(bookmarks, history, layout, preferences)),
+            normal_session: normal_session.clone(),
+            private_session: private_session.clone(),
             ui,
         });
 
         BrowserWindow::connect_actions(
             &browser,
             new_tab,
+            new_private,
             top_new_tab,
+            top_new_private,
             top_close_tab,
+            top_reader,
             layout_button,
             top_layout_button,
             back,
             forward,
             reload,
             bookmark,
+            downloads_button,
             library_button,
+            settings_button,
         );
+        browser.connect_downloads(&normal_session);
+        browser.connect_downloads(&private_session);
+        BrowserWindow::connect_shortcuts(&browser, application);
         BrowserWindow::apply_layout(&browser);
         BrowserWindow::restore_session(&browser, saved.tabs, saved.active);
         if browser.state.borrow().tabs.is_empty() {
@@ -205,20 +241,32 @@ impl BrowserWindow {
     fn connect_actions(
         this: &Rc<Self>,
         new_tab: Button,
+        new_private: Button,
         top_new_tab: Button,
+        top_new_private: Button,
         top_close_tab: Button,
+        reader: Button,
         layout: Button,
         top_layout: Button,
         back: Button,
         forward: Button,
         reload: Button,
         bookmark: Button,
+        downloads: Button,
         library: Button,
+        settings: Button,
     ) {
         let weak = Rc::downgrade(this);
         new_tab.connect_clicked(move |_| {
             if let Some(browser) = weak.upgrade() {
                 browser.create_tab(BLANK_PAGE, false, None, None, true);
+            }
+        });
+
+        let weak = Rc::downgrade(this);
+        new_private.connect_clicked(move |_| {
+            if let Some(browser) = weak.upgrade() {
+                browser.create_private_tab();
             }
         });
 
@@ -230,9 +278,23 @@ impl BrowserWindow {
         });
 
         let weak = Rc::downgrade(this);
+        top_new_private.connect_clicked(move |_| {
+            if let Some(browser) = weak.upgrade() {
+                browser.create_private_tab();
+            }
+        });
+
+        let weak = Rc::downgrade(this);
         top_close_tab.connect_clicked(move |_| {
             if let Some(browser) = weak.upgrade() {
                 browser.close_active_tab();
+            }
+        });
+
+        let weak = Rc::downgrade(this);
+        reader.connect_clicked(move |_| {
+            if let Some(browser) = weak.upgrade() {
+                browser.toggle_reader();
             }
         });
 
@@ -287,6 +349,14 @@ impl BrowserWindow {
         });
 
         let weak = Rc::downgrade(this);
+        downloads.connect_clicked(move |_| {
+            if let Some(browser) = weak.upgrade() {
+                browser.ui.library.set_reveal_child(true);
+                browser.refresh_library();
+            }
+        });
+
+        let weak = Rc::downgrade(this);
         library.connect_clicked(move |_| {
             if let Some(browser) = weak.upgrade() {
                 let visible = browser.ui.library.reveals_child();
@@ -298,11 +368,85 @@ impl BrowserWindow {
         });
 
         let weak = Rc::downgrade(this);
+        settings.connect_clicked(move |_| {
+            if let Some(browser) = weak.upgrade() {
+                browser.show_settings();
+            }
+        });
+
+        let weak = Rc::downgrade(this);
         this.ui.address.connect_activate(move |entry| {
             if let Some(browser) = weak.upgrade() {
                 browser.navigate_active(&entry.text());
             }
         });
+    }
+
+    fn connect_shortcuts(this: &Rc<Self>, application: &Application) {
+        let new_tab = gio::SimpleAction::new("new-tab", None);
+        let weak = Rc::downgrade(this);
+        new_tab.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.create_tab(BLANK_PAGE, false, None, None, true);
+            }
+        });
+        this.ui.window.add_action(&new_tab);
+        application.set_accels_for_action("win.new-tab", &["<Primary>t"]);
+
+        let private_tab = gio::SimpleAction::new("new-private-tab", None);
+        let weak = Rc::downgrade(this);
+        private_tab.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.create_private_tab();
+            }
+        });
+        this.ui.window.add_action(&private_tab);
+        application.set_accels_for_action("win.new-private-tab", &["<Primary><Shift>t"]);
+
+        let close_tab = gio::SimpleAction::new("close-tab", None);
+        let weak = Rc::downgrade(this);
+        close_tab.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.close_active_tab();
+            }
+        });
+        this.ui.window.add_action(&close_tab);
+        application.set_accels_for_action("win.close-tab", &["<Primary>w"]);
+
+        let focus_address = gio::SimpleAction::new("focus-address", None);
+        let weak = Rc::downgrade(this);
+        focus_address.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.ui.address.grab_focus();
+                browser.ui.address.select_region(0, -1);
+            }
+        });
+        this.ui.window.add_action(&focus_address);
+        application.set_accels_for_action("win.focus-address", &["<Primary>l"]);
+
+        let reader = gio::SimpleAction::new("toggle-reader", None);
+        let weak = Rc::downgrade(this);
+        reader.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.toggle_reader();
+            }
+        });
+        this.ui.window.add_action(&reader);
+        application.set_accels_for_action("win.toggle-reader", &["<Primary><Shift>r"]);
+
+        let library = gio::SimpleAction::new("toggle-library", None);
+        let weak = Rc::downgrade(this);
+        library.connect_activate(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                let visible = browser.ui.library.reveals_child();
+                browser.ui.library.set_reveal_child(!visible);
+                if !visible {
+                    browser.refresh_library();
+                }
+            }
+        });
+        this.ui.window.add_action(&library);
+        application.set_accels_for_action("win.toggle-library", &["<Primary><Shift>h"]);
     }
 
     fn restore_session(this: &Rc<Self>, tabs: Vec<SavedTab>, active: Option<TabId>) {
@@ -322,7 +466,36 @@ impl BrowserWindow {
         restored_title: Option<String>,
         select: bool,
     ) {
-        let view = WebView::new();
+        self.create_tab_with_privacy(uri, pinned, restored_id, restored_title, select, false);
+    }
+
+    fn create_private_tab(self: &Rc<Self>) {
+        self.create_tab_with_privacy(BLANK_PAGE, false, None, None, true, true);
+    }
+
+    fn create_tab_with_privacy(
+        self: &Rc<Self>,
+        uri: &str,
+        pinned: bool,
+        restored_id: Option<TabId>,
+        restored_title: Option<String>,
+        select: bool,
+        private: bool,
+    ) {
+        let preferences = self.state.borrow().preferences.clone();
+        let content_manager = UserContentManager::new();
+        configure_content_blocking(&content_manager, preferences.content_blocking);
+        let settings = web_settings(&preferences);
+        let session = if private {
+            &self.private_session
+        } else {
+            &self.normal_session
+        };
+        let view = WebView::builder()
+            .network_session(session)
+            .settings(&settings)
+            .user_content_manager(&content_manager)
+            .build();
         view.set_hexpand(true);
         view.set_vexpand(true);
         let id = self.state.borrow_mut().reserve_id(restored_id);
@@ -335,7 +508,8 @@ impl BrowserWindow {
             title,
             uri: saved_uri,
             pinned,
-            private: false,
+            private,
+            reader_mode: false,
             view: view.clone(),
         });
         self.connect_view(id, &view);
@@ -371,21 +545,48 @@ impl BrowserWindow {
                 browser.update_tab_uri(id, view.uri().unwrap_or_default().to_string());
             }
         });
+
+        let weak = Rc::downgrade(self);
+        view.connect_permission_request(move |_, request| {
+            if let Some(browser) = weak.upgrade() {
+                let state = browser.state.borrow();
+                let is_private = state.tab(id).is_some_and(|tab| tab.private);
+                let allow = state.preferences.allow_permission_requests && !is_private;
+                drop(state);
+                if allow {
+                    request.allow();
+                    browser.ui.status.set_text("Site permission allowed for this session");
+                } else {
+                    request.deny();
+                    browser
+                        .ui
+                        .status
+                        .set_text("Site permission blocked — change it in Settings");
+                }
+            } else {
+                request.deny();
+            }
+            true
+        });
     }
 
     fn page_finished(&self, id: TabId, view: &WebView) {
-        let (title, uri) = {
+        let (title, uri, private) = {
             let state = self.state.borrow();
             let tab = match state.tab(id) {
                 Some(tab) => tab,
                 None => return,
             };
-            (tab.title.clone(), tab.uri.clone())
+            (tab.title.clone(), tab.uri.clone(), tab.private)
         };
-        self.state
-            .borrow_mut()
-            .record_visit(title, uri, unix_time());
-        self.ui.status.set_text("Loaded");
+        if !private {
+            self.state
+                .borrow_mut()
+                .record_visit(title, uri, unix_time());
+        }
+        self.ui
+            .status
+            .set_text(if private { "Private tab" } else { "Loaded" });
         if self.state.borrow().active == Some(id) {
             self.ui.address.set_text(&view.uri().unwrap_or_default());
         }
@@ -465,7 +666,8 @@ impl BrowserWindow {
     }
 
     fn navigate_active(&self, input: &str) {
-        let uri = normalize_address(input);
+        let search_template = self.state.borrow().preferences.search_template.clone();
+        let uri = normalize_address_with_template(input, &search_template);
         self.with_active_view(|view| view.load_uri(&uri));
         self.ui.status.set_text("Loading…");
     }
@@ -477,10 +679,43 @@ impl BrowserWindow {
         }
     }
 
+    fn toggle_reader(self: &Rc<Self>) {
+        let (view, enabled) = {
+            let mut state = self.state.borrow_mut();
+            let Some(active) = state.active else {
+                return;
+            };
+            let Some(tab) = state.tab_mut(active) else {
+                return;
+            };
+            tab.reader_mode = !tab.reader_mode;
+            (tab.view.clone(), tab.reader_mode)
+        };
+        let script = if enabled {
+            READER_ENABLE_SCRIPT
+        } else {
+            READER_DISABLE_SCRIPT
+        };
+        view.evaluate_javascript(
+            script,
+            None,
+            None,
+            None::<&gio::Cancellable>,
+            |_| {},
+        );
+        self.ui
+            .status
+            .set_text(if enabled { "Reader view enabled" } else { "Reader view disabled" });
+    }
+
     fn toggle_bookmark(self: &Rc<Self>) {
         let (title, uri) = match self.state.borrow().active_tab() {
-            Some(tab) if tab.uri != BLANK_PAGE => (tab.title.clone(), tab.uri.clone()),
-            _ => return,
+            Some(tab) if !tab.private && tab.uri != BLANK_PAGE => (tab.title.clone(), tab.uri.clone()),
+            Some(_) => {
+                self.ui.status.set_text("Private tabs cannot create persistent bookmarks");
+                return;
+            }
+            None => return,
         };
         let was_bookmarked = self.state.borrow().is_bookmarked(&uri);
         self.state
@@ -494,6 +729,190 @@ impl BrowserWindow {
         self.persist();
         if self.ui.library.reveals_child() {
             self.refresh_library();
+        }
+    }
+
+    fn show_settings(self: &Rc<Self>) {
+        let preferences = self.state.borrow().preferences.clone();
+        let dialog = Dialog::builder()
+            .transient_for(&self.ui.window)
+            .modal(true)
+            .title("Sable settings")
+            .default_width(480)
+            .build();
+        dialog.add_button("Cancel", ResponseType::Cancel);
+        dialog.add_button("Save", ResponseType::Accept);
+
+        let content = dialog.content_area();
+        content.set_spacing(10);
+        content.set_margin_top(16);
+        content.set_margin_bottom(16);
+        content.set_margin_start(16);
+        content.set_margin_end(16);
+
+        let search_label = Label::new(Some("Search URL — use {query} for the typed search"));
+        search_label.set_halign(Align::Start);
+        let search_template = Entry::new();
+        search_template.set_text(&preferences.search_template);
+        search_template.set_hexpand(true);
+        content.append(&search_label);
+        content.append(&search_template);
+
+        let downloads_label = Label::new(Some("Download directory"));
+        downloads_label.set_halign(Align::Start);
+        let download_directory = Entry::new();
+        download_directory.set_text(&preferences.download_directory);
+        download_directory.set_hexpand(true);
+        content.append(&downloads_label);
+        content.append(&download_directory);
+
+        let javascript = CheckButton::with_label("Enable JavaScript");
+        javascript.set_active(preferences.javascript_enabled);
+        let content_blocking = CheckButton::with_label("Hide common advertising and tracking elements");
+        content_blocking.set_active(preferences.content_blocking);
+        let permissions = CheckButton::with_label("Automatically allow site permission requests");
+        permissions.set_active(preferences.allow_permission_requests);
+        content.append(&javascript);
+        content.append(&content_blocking);
+        content.append(&permissions);
+
+        let weak = Rc::downgrade(self);
+        dialog.connect_response(move |dialog, response| {
+            if response == ResponseType::Accept {
+                if let Some(browser) = weak.upgrade() {
+                    let search = search_template.text().trim().to_owned();
+                    let downloads = download_directory.text().trim().to_owned();
+                    let mut next = browser.state.borrow().preferences.clone();
+                    if !search.is_empty() {
+                        next.search_template = search;
+                    }
+                    if !downloads.is_empty() {
+                        next.download_directory = downloads;
+                    }
+                    next.javascript_enabled = javascript.is_active();
+                    next.content_blocking = content_blocking.is_active();
+                    next.allow_permission_requests = permissions.is_active();
+                    browser.apply_preferences(next);
+                }
+            }
+            dialog.close();
+        });
+        dialog.present();
+    }
+
+    fn apply_preferences(self: &Rc<Self>, preferences: Preferences) {
+        let views = {
+            let mut state = self.state.borrow_mut();
+            state.preferences = preferences.clone();
+            state.tabs.iter().map(|tab| tab.view.clone()).collect::<Vec<_>>()
+        };
+        for view in views {
+            if let Some(settings) = view.settings() {
+                configure_web_settings(&settings, &preferences);
+            }
+            if let Some(manager) = view.user_content_manager() {
+                configure_content_blocking(&manager, preferences.content_blocking);
+            }
+        }
+        self.persist();
+        self.ui.status.set_text("Settings saved");
+    }
+
+    fn connect_downloads(self: &Rc<Self>, session: &NetworkSession) {
+        let weak = Rc::downgrade(self);
+        session.connect_download_started(move |_, download| {
+            if let Some(browser) = weak.upgrade() {
+                browser.track_download(download);
+            }
+        });
+    }
+
+    fn track_download(self: &Rc<Self>, download: &webkit6::Download) {
+        let uri = download
+            .request()
+            .and_then(|request| request.uri())
+            .map(|uri| uri.to_string())
+            .unwrap_or_else(|| "Download".to_owned());
+        self.state.borrow_mut().downloads.push(DownloadRecord {
+            uri: uri.clone(),
+            filename: "Preparing download…".to_owned(),
+            received_bytes: 0,
+            finished: false,
+            failed: false,
+        });
+        self.ui.status.set_text("Download started");
+
+        let weak = Rc::downgrade(self);
+        let destination_uri = uri.clone();
+        download.connect_decide_destination(move |download, suggested_filename| {
+            if let Some(browser) = weak.upgrade() {
+                let destination = browser.download_destination(suggested_filename);
+                let file = gio::File::for_path(&destination);
+                download.set_allow_overwrite(false);
+                download.set_destination(&file.uri());
+                browser.update_download(&destination_uri, |record| {
+                    record.filename = destination
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or(suggested_filename)
+                        .to_owned();
+                });
+                true
+            } else {
+                false
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+        let progress_uri = uri.clone();
+        download.connect_received_data(move |download, _| {
+            if let Some(browser) = weak.upgrade() {
+                let received = download.received_data_length();
+                browser.update_download(&progress_uri, |record| record.received_bytes = received);
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+        download.connect_finished(move |_| {
+            if let Some(browser) = weak.upgrade() {
+                browser.update_download(&uri, |record| record.finished = true);
+                browser.ui.status.set_text("Download finished");
+                if browser.ui.library.reveals_child() {
+                    browser.refresh_library();
+                }
+            }
+        });
+
+        let weak = Rc::downgrade(self);
+        let failed_uri = uri;
+        download.connect_failed(move |_, _| {
+            if let Some(browser) = weak.upgrade() {
+                browser.update_download(&failed_uri, |record| record.failed = true);
+                browser.ui.status.set_text("Download failed");
+                if browser.ui.library.reveals_child() {
+                    browser.refresh_library();
+                }
+            }
+        });
+    }
+
+    fn download_destination(&self, suggested_filename: &str) -> PathBuf {
+        let directory = self.state.borrow().preferences.download_directory.clone();
+        let directory = expand_home_directory(&directory);
+        let _ = fs::create_dir_all(&directory);
+        directory.join(safe_filename(suggested_filename))
+    }
+
+    fn update_download(&self, uri: &str, change: impl FnOnce(&mut DownloadRecord)) {
+        if let Some(record) = self
+            .state
+            .borrow_mut()
+            .downloads
+            .iter_mut()
+            .rev()
+            .find(|record| record.uri == uri)
+        {
+            change(record);
         }
     }
 
@@ -593,10 +1012,23 @@ impl BrowserWindow {
             self.ui.library_list.remove(&child);
         }
 
-        let (bookmarks, history): (Vec<Bookmark>, Vec<HistoryEntry>) = {
+        let (downloads, bookmarks, history): (Vec<DownloadRecord>, Vec<Bookmark>, Vec<HistoryEntry>) = {
             let state = self.state.borrow();
-            (state.bookmarks.clone(), state.history.clone())
+            (
+                state.downloads.clone(),
+                state.bookmarks.clone(),
+                state.history.clone(),
+            )
         };
+
+        append_section(&self.ui.library_list, "Downloads");
+        if downloads.is_empty() {
+            append_empty(&self.ui.library_list, "No downloads in this session");
+        } else {
+            for download in downloads.iter().rev().take(12) {
+                append_download(&self.ui.library_list, download);
+            }
+        }
 
         append_section(&self.ui.library_list, "Bookmarks");
         if bookmarks.is_empty() {
@@ -644,6 +1076,7 @@ impl BrowserWindow {
         self.store.save_session(&state.snapshot());
         self.store.save_bookmarks(&state.bookmarks);
         self.store.save_history(&state.history);
+        self.store.save_preferences(&state.preferences);
     }
 }
 
@@ -670,7 +1103,32 @@ fn append_empty(container: &GtkBox, message: &str) {
     container.append(&label);
 }
 
+fn append_download(container: &GtkBox, download: &DownloadRecord) {
+    let status = if download.failed {
+        "failed"
+    } else if download.finished {
+        "finished"
+    } else {
+        "downloading"
+    };
+    let label = Label::new(Some(&format!(
+        "{} · {} · {}",
+        download.filename,
+        human_bytes(download.received_bytes),
+        status
+    )));
+    label.add_css_class("sable-empty");
+    label.set_halign(Align::Start);
+    label.set_wrap(true);
+    label.set_tooltip_text(Some(&download.uri));
+    container.append(&label);
+}
+
 fn normalize_address(input: &str) -> String {
+    normalize_address_with_template(input, SEARCH_ENDPOINT)
+}
+
+fn normalize_address_with_template(input: &str, search_template: &str) -> String {
     let input = input.trim();
     if input.is_empty() {
         return BLANK_PAGE.to_owned();
@@ -679,10 +1137,115 @@ fn normalize_address(input: &str) -> String {
         return input.to_owned();
     }
     if input.contains(char::is_whitespace) {
-        return format!("{SEARCH_ENDPOINT}{}", percent_encode(input));
+        let query = percent_encode(input);
+        return if search_template.contains("{query}") {
+            search_template.replace("{query}", &query)
+        } else {
+            format!("{search_template}{query}")
+        };
     }
     format!("https://{input}")
 }
+
+fn web_settings(preferences: &Preferences) -> Settings {
+    let settings = Settings::new();
+    configure_web_settings(&settings, preferences);
+    settings
+}
+
+fn configure_web_settings(settings: &Settings, preferences: &Preferences) {
+    settings.set_enable_javascript(preferences.javascript_enabled);
+    settings.set_enable_hyperlink_auditing(false);
+    settings.set_enable_dns_prefetching(false);
+    settings.set_enable_webgl(true);
+    settings.set_enable_media(true);
+}
+
+fn configure_content_blocking(manager: &UserContentManager, enabled: bool) {
+    manager.remove_all_style_sheets();
+    if enabled {
+        let stylesheet = UserStyleSheet::new(
+            ".ad, .ads, .advertisement, .advert, [id*='advert'], [class*='advert'], \
+             [id*='sponsor'], [class*='sponsor'], iframe[src*='doubleclick'], \
+             iframe[src*='googlesyndication'] { display: none !important; }",
+            UserContentInjectedFrames::AllFrames,
+            UserStyleLevel::User,
+            &[],
+            &[],
+        );
+        manager.add_style_sheet(&stylesheet);
+    }
+}
+
+fn expand_home_directory(directory: &str) -> PathBuf {
+    if directory == "~" {
+        return std::env::var("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from(directory));
+    }
+    if let Some(rest) = directory.strip_prefix("~/") {
+        return std::env::var("HOME")
+            .map(|home| Path::new(&home).join(rest))
+            .unwrap_or_else(|_| PathBuf::from(directory));
+    }
+    PathBuf::from(directory)
+}
+
+fn safe_filename(name: &str) -> String {
+    let cleaned = name
+        .chars()
+        .map(|character| match character {
+            '/' | '\\' | '\0' => '_',
+            _ => character,
+        })
+        .collect::<String>();
+    if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
+        "download".to_owned()
+    } else {
+        cleaned
+    }
+}
+
+fn human_bytes(bytes: u64) -> String {
+    const KIB: u64 = 1024;
+    const MIB: u64 = KIB * 1024;
+    if bytes >= MIB {
+        format!("{:.1} MiB", bytes as f64 / MIB as f64)
+    } else if bytes >= KIB {
+        format!("{:.1} KiB", bytes as f64 / KIB as f64)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+const READER_ENABLE_SCRIPT: &str = r#"
+(() => {
+  const id = 'sable-reader-style';
+  if (document.getElementById(id)) return;
+  const focus = document.querySelector('article, main, [role="main"]');
+  if (focus) focus.setAttribute('data-sable-reader-focus', 'true');
+  const style = document.createElement('style');
+  style.id = id;
+  style.textContent = `
+    body { background: #f7f7f5 !important; color: #232323 !important; }
+    body > *:not(article):not(main):not([role="main"]):not(style):not(script) { display: none !important; }
+    article, main, [role="main"], [data-sable-reader-focus] {
+      display: block !important; max-width: 760px !important; margin: 52px auto !important;
+      padding: 0 28px !important; font: 20px/1.72 Georgia, serif !important;
+    }
+    img, video { max-width: 100% !important; height: auto !important; }
+  `;
+  document.documentElement.appendChild(style);
+})();
+"#;
+
+const READER_DISABLE_SCRIPT: &str = r#"
+(() => {
+  document.getElementById('sable-reader-style')?.remove();
+  document.querySelectorAll('[data-sable-reader-focus]').forEach((node) =>
+    node.removeAttribute('data-sable-reader-focus'));
+})();
+"#;
 
 fn percent_encode(text: &str) -> String {
     text.bytes()

@@ -1,4 +1,4 @@
-use crate::model::{Bookmark, HistoryEntry, SavedSession};
+use crate::model::{Bookmark, HistoryEntry, Preferences, SavedSession};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::env;
@@ -44,6 +44,14 @@ impl Store {
 
     pub fn save_history(&self, history: &[HistoryEntry]) {
         self.write("history.json", history);
+    }
+
+    pub fn load_preferences(&self) -> Preferences {
+        self.read("preferences.json").unwrap_or_default()
+    }
+
+    pub fn save_preferences(&self, preferences: &Preferences) {
+        self.write("preferences.json", preferences);
     }
 
     fn read<T: DeserializeOwned + Default>(&self, name: &str) -> Option<T> {
