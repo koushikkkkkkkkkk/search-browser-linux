@@ -565,13 +565,22 @@ impl BrowserWindow {
                 state
                     .tabs
                     .get(index)
-                    .or_else(|| index.checked_sub(1).and_then(|previous| state.tabs.get(previous)))
+                    .or_else(|| {
+                        index
+                            .checked_sub(1)
+                            .and_then(|previous| state.tabs.get(previous))
+                    })
                     .map(|tab| tab.id)
             } else {
                 state.active
             };
             state.active = replacement;
-            (removed.stage, was_active, replacement, state.tabs.is_empty())
+            (
+                removed.stage,
+                was_active,
+                replacement,
+                state.tabs.is_empty(),
+            )
         };
         self.ui.page_stack.remove(&stage);
 
@@ -695,7 +704,9 @@ impl BrowserWindow {
             url,
             status,
             can_go_back: active_view.as_ref().is_some_and(|view| view.can_go_back()),
-            can_go_forward: active_view.as_ref().is_some_and(|view| view.can_go_forward()),
+            can_go_forward: active_view
+                .as_ref()
+                .is_some_and(|view| view.can_go_forward()),
             loading,
         };
         let Ok(json) = serde_json::to_string(&state) else {
@@ -725,10 +736,7 @@ fn display_url(uri: &str) -> String {
 }
 
 fn display_host(uri: &str) -> String {
-    let without_scheme = uri
-        .split_once("://")
-        .map(|(_, rest)| rest)
-        .unwrap_or(uri);
+    let without_scheme = uri.split_once("://").map(|(_, rest)| rest).unwrap_or(uri);
     let host = without_scheme.split('/').next().unwrap_or_default();
     (if host.is_empty() { "New Tab" } else { host }).to_owned()
 }
@@ -780,8 +788,14 @@ mod tests {
 
     #[test]
     fn recognizes_addresses_and_searches() {
-        assert_eq!(normalize_address("example.com/path"), "https://example.com/path");
-        assert_eq!(normalize_address("https://example.com"), "https://example.com");
+        assert_eq!(
+            normalize_address("example.com/path"),
+            "https://example.com/path"
+        );
+        assert_eq!(
+            normalize_address("https://example.com"),
+            "https://example.com"
+        );
         assert_eq!(normalize_address("localhost:3000"), "http://localhost:3000");
         assert_eq!(
             normalize_address("quiet web browser"),

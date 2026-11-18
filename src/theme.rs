@@ -104,7 +104,10 @@ mod tests {
             "#sable-page-frame",
             "#sable-page-stack",
         ] {
-            assert!(CSS.contains(selector), "missing opaque host layer {selector}");
+            assert!(
+                CSS.contains(selector),
+                "missing opaque host layer {selector}"
+            );
         }
     }
 }
