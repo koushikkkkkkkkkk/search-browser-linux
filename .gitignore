@@ -1,0 +1,10 @@
+# Firefox source and build products (created by the bootstrap/build scripts)
+.work/
+obj-sable/
+dist/
+
+# Local developer state
+.env
+.DS_Store
+__pycache__/
+*.py[cod]

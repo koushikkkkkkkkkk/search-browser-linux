@@ -1,0 +1,10 @@
+# Pinned Firefox/Gecko source used to validate this overlay.
+# Update this deliberately, then run the complete update procedure in README.md.
+repository=https://github.com/mozilla/gecko-dev.git
+revision=5836a062726f715fda621338a17b51aff30d0a8c
+branch=master
+
+# Provisional, non-Firefox application identity for Linux development builds.
+app_display_name=Sable
+app_remoting_name=sable-browser
+app_id={b026695c-38c6-4b9a-8b0c-6304da98ed58}
