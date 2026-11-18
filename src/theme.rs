@@ -69,6 +69,7 @@ window {
 }
 
 #sable-new-tab,
+#sable-close,
 #sable-new-private,
 #sable-layout,
 #sable-back,
@@ -87,6 +88,7 @@ window {
 }
 
 #sable-new-tab:hover,
+#sable-close:hover,
 #sable-new-private:hover,
 #sable-layout:hover,
 #sable-back:hover,
@@ -195,6 +197,7 @@ window {
   .sable-tab-private { color: #facc15; }
 
   #sable-new-tab,
+  #sable-close,
   #sable-new-private,
   #sable-layout,
   #sable-back,
@@ -204,6 +207,7 @@ window {
   #sable-library { color: #949494; }
 
   #sable-new-tab:hover,
+  #sable-close:hover,
   #sable-new-private:hover,
   #sable-layout:hover,
   #sable-back:hover,

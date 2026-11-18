@@ -94,6 +94,7 @@ impl BrowserWindow {
         let topbar = GtkBox::new(Orientation::Horizontal, 3);
         topbar.set_widget_name("sable-topbar");
         let top_new_tab = icon_button("+", "New tab", "sable-new-tab");
+        let top_close_tab = icon_button("×", "Close current tab", "sable-close");
         let top_layout_button = icon_button("⇆", "Move tabs between the side and top", "sable-layout");
         let back = icon_button("←", "Back", "sable-back");
         let forward = icon_button("→", "Forward", "sable-forward");
@@ -105,6 +106,7 @@ impl BrowserWindow {
         let bookmark = icon_button("☆", "Bookmark this page", "sable-bookmark");
         let library_button = icon_button("☷", "History and bookmarks", "sable-library");
         topbar.append(&top_new_tab);
+        topbar.append(&top_close_tab);
         topbar.append(&top_layout_button);
         topbar.append(&back);
         topbar.append(&forward);
@@ -177,6 +179,7 @@ impl BrowserWindow {
             &browser,
             new_tab,
             top_new_tab,
+            top_close_tab,
             layout_button,
             top_layout_button,
             back,
@@ -198,6 +201,7 @@ impl BrowserWindow {
         this: &Rc<Self>,
         new_tab: Button,
         top_new_tab: Button,
+        top_close_tab: Button,
         layout: Button,
         top_layout: Button,
         back: Button,
@@ -217,6 +221,13 @@ impl BrowserWindow {
         top_new_tab.connect_clicked(move |_| {
             if let Some(browser) = weak.upgrade() {
                 browser.create_tab(BLANK_PAGE, false, None, None, true);
+            }
+        });
+
+        let weak = Rc::downgrade(this);
+        top_close_tab.connect_clicked(move |_| {
+            if let Some(browser) = weak.upgrade() {
+                browser.close_active_tab();
             }
         });
 
@@ -414,6 +425,34 @@ impl BrowserWindow {
         self.persist();
     }
 
+    fn close_active_tab(self: &Rc<Self>) {
+        let (view, replacement) = {
+            let mut state = self.state.borrow_mut();
+            let Some(active) = state.active else {
+                return;
+            };
+            let Some(index) = state.tabs.iter().position(|tab| tab.id == active) else {
+                return;
+            };
+            let removed = state.tabs.remove(index);
+            let replacement = state
+                .tabs
+                .get(index)
+                .or_else(|| index.checked_sub(1).and_then(|previous| state.tabs.get(previous)))
+                .map(|tab| tab.id);
+            state.active = replacement;
+            (removed.view, replacement)
+        };
+
+        self.ui.stack.remove(&view);
+        match replacement {
+            Some(id) => self.activate(id),
+            None => self.create_tab(BLANK_PAGE, false, None, None, true),
+        }
+        self.render_tabs();
+        self.persist();
+    }
+
     fn navigate_active(&self, input: &str) {
         let uri = normalize_address(input);
         self.with_active_view(|view| view.load_uri(&uri));
@@ -465,10 +504,20 @@ impl BrowserWindow {
         let layout = self.state.borrow().layout.clone();
         match layout {
             TabLayout::Side => {
+                self.ui.tab_list.set_orientation(Orientation::Vertical);
+                self.ui
+                    .tab_scroller
+                    .set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+                self.ui.tab_scroller.set_vexpand(true);
                 self.ui.sidebar_tab_slot.append(&self.ui.tab_scroller);
                 self.ui.sidebar.set_visible(true);
             }
             TabLayout::Top => {
+                self.ui.tab_list.set_orientation(Orientation::Horizontal);
+                self.ui
+                    .tab_scroller
+                    .set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Never);
+                self.ui.tab_scroller.set_vexpand(false);
                 self.ui.top_tab_slot.append(&self.ui.tab_scroller);
                 self.ui.sidebar.set_visible(false);
             }
