@@ -406,11 +406,7 @@ impl BrowserWindow {
             }
         }
 
-        let stage = self
-            .state
-            .borrow()
-            .tab(id)
-            .map(|tab| tab.stage.clone());
+        let stage = self.state.borrow().tab(id).map(|tab| tab.stage.clone());
         if let Some(stage) = stage {
             self.ui.page_host.append(&stage);
         }
