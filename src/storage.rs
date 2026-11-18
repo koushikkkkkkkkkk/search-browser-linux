@@ -51,7 +51,7 @@ impl Store {
         serde_json::from_slice(&data).ok()
     }
 
-    fn write<T: Serialize>(&self, name: &str, value: &T) {
+    fn write<T: Serialize + ?Sized>(&self, name: &str, value: &T) {
         let path = self.root.join(name);
         let temporary = path.with_extension("tmp");
         if let Ok(serialized) = serde_json::to_vec_pretty(value) {

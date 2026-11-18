@@ -378,16 +378,11 @@ impl BrowserWindow {
         if title.is_empty() {
             return;
         }
-        let active = {
-            let mut state = self.state.borrow_mut();
-            if let Some(tab) = state.tab_mut(id) {
-                tab.title = title;
-            }
-            state.active == Some(id)
-        };
-        if active {
-            self.render_tabs();
+        if let Some(tab) = self.state.borrow_mut().tab_mut(id) {
+            tab.title = title;
         }
+        // The tab list is rebuilt at every selection/create/layout change. That
+        // keeps title updates cheap while a page is still emitting changes.
     }
 
     fn update_tab_uri(&self, id: TabId, uri: String) {
@@ -432,7 +427,7 @@ impl BrowserWindow {
         }
     }
 
-    fn toggle_bookmark(&self) {
+    fn toggle_bookmark(self: &Rc<Self>) {
         let (title, uri) = match self.state.borrow().active_tab() {
             Some(tab) if tab.uri != BLANK_PAGE => (tab.title.clone(), tab.uri.clone()),
             _ => return,

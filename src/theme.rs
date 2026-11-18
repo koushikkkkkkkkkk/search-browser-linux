@@ -1,5 +1,4 @@
 use gtk::gdk;
-use gtk::prelude::*;
 
 pub const CSS: &str = r#"
 /* Search-derived Linux chrome. Keep all app-specific colours and measurements
