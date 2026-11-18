@@ -109,7 +109,9 @@ impl BrowserState {
                     private: false,
                 })
                 .collect(),
-            active: self.active.filter(|active| self.tab(*active).is_some_and(|tab| !tab.private)),
+            active: self
+                .active
+                .filter(|active| self.tab(*active).is_some_and(|tab| !tab.private)),
             layout: self.layout.clone(),
         }
     }
@@ -119,7 +121,11 @@ impl BrowserState {
     }
 
     pub fn toggle_bookmark(&mut self, title: String, uri: String, now: u64) {
-        if let Some(index) = self.bookmarks.iter().position(|bookmark| bookmark.uri == uri) {
+        if let Some(index) = self
+            .bookmarks
+            .iter()
+            .position(|bookmark| bookmark.uri == uri)
+        {
             self.bookmarks.remove(index);
         } else {
             self.bookmarks.push(Bookmark {

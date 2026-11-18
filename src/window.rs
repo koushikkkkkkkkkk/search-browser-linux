@@ -1,7 +1,10 @@
 use crate::model::{Bookmark, BrowserState, HistoryEntry, SavedTab, Tab, TabId, TabLayout};
 use crate::storage::{unix_time, Store};
 use gtk::prelude::*;
-use gtk::{Align, Application, ApplicationWindow, Box as GtkBox, Button, Entry, Label, Orientation, Revealer, ScrolledWindow, Stack};
+use gtk::{
+    Align, Application, ApplicationWindow, Box as GtkBox, Button, Entry, Label, Orientation,
+    Revealer, ScrolledWindow, Stack,
+};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use webkit6::prelude::*;
@@ -95,7 +98,8 @@ impl BrowserWindow {
         topbar.set_widget_name("sable-topbar");
         let top_new_tab = icon_button("+", "New tab", "sable-new-tab");
         let top_close_tab = icon_button("×", "Close current tab", "sable-close");
-        let top_layout_button = icon_button("⇆", "Move tabs between the side and top", "sable-layout");
+        let top_layout_button =
+            icon_button("⇆", "Move tabs between the side and top", "sable-layout");
         let back = icon_button("←", "Back", "sable-back");
         let forward = icon_button("→", "Forward", "sable-forward");
         let reload = icon_button("↻", "Reload", "sable-reload");
@@ -378,7 +382,9 @@ impl BrowserWindow {
             };
             (tab.title.clone(), tab.uri.clone())
         };
-        self.state.borrow_mut().record_visit(title, uri, unix_time());
+        self.state
+            .borrow_mut()
+            .record_visit(title, uri, unix_time());
         self.ui.status.set_text("Loaded");
         if self.state.borrow().active == Some(id) {
             self.ui.address.set_text(&view.uri().unwrap_or_default());
@@ -439,7 +445,11 @@ impl BrowserWindow {
             let replacement = state
                 .tabs
                 .get(index)
-                .or_else(|| index.checked_sub(1).and_then(|previous| state.tabs.get(previous)))
+                .or_else(|| {
+                    index
+                        .checked_sub(1)
+                        .and_then(|previous| state.tabs.get(previous))
+                })
                 .map(|tab| tab.id);
             state.active = replacement;
             (removed.view, replacement)
@@ -473,8 +483,14 @@ impl BrowserWindow {
             _ => return,
         };
         let was_bookmarked = self.state.borrow().is_bookmarked(&uri);
-        self.state.borrow_mut().toggle_bookmark(title, uri, unix_time());
-        self.ui.status.set_text(if was_bookmarked { "Bookmark removed" } else { "Bookmarked" });
+        self.state
+            .borrow_mut()
+            .toggle_bookmark(title, uri, unix_time());
+        self.ui.status.set_text(if was_bookmarked {
+            "Bookmark removed"
+        } else {
+            "Bookmarked"
+        });
         self.persist();
         if self.ui.library.reveals_child() {
             self.refresh_library();
@@ -602,7 +618,11 @@ impl BrowserWindow {
     }
 
     fn append_library_link(self: &Rc<Self>, title: &str, uri: &str) {
-        let label = if title.is_empty() { uri.to_owned() } else { title.to_owned() };
+        let label = if title.is_empty() {
+            uri.to_owned()
+        } else {
+            title.to_owned()
+        };
         let button = Button::with_label(&label);
         button.add_css_class("sable-panel-row");
         button.set_halign(Align::Fill);
@@ -667,7 +687,9 @@ fn normalize_address(input: &str) -> String {
 fn percent_encode(text: &str) -> String {
     text.bytes()
         .flat_map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => vec![byte as char],
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                vec![byte as char]
+            }
             b' ' => vec!['+'],
             _ => format!("%{byte:02X}").chars().collect(),
         })
@@ -699,7 +721,10 @@ mod tests {
     #[test]
     fn recognizes_addresses() {
         assert_eq!(normalize_address("example.com"), "https://example.com");
-        assert_eq!(normalize_address("http://localhost:3000"), "http://localhost:3000");
+        assert_eq!(
+            normalize_address("http://localhost:3000"),
+            "http://localhost:3000"
+        );
         assert_eq!(normalize_address(""), BLANK_PAGE);
     }
 }
