@@ -33,7 +33,7 @@ For a source checkout after dependencies are installed:
 ./scripts/run.sh
 ```
 
-Sable uses the system `webkitgtk-6.0` package rather than bundling Chromium or Electron. The first Rust build downloads crates and can take several minutes; subsequent release builds are incremental.
+Sable uses the system `webkitgtk-6.0` package rather than bundling Chromium or Electron. The installer also ensures `gst-plugins-good` is present so WebKit's normal HTML5 video sink is available. The first Rust build downloads crates and can take several minutes; subsequent release builds are incremental.
 
 ## Controls
 

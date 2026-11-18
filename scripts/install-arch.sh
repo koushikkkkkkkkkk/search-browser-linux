@@ -46,6 +46,11 @@ done
 if ! pkg-config --exists gtk4 webkitgtk-6.0 2>/dev/null; then
   needs_dependencies=true
 fi
+# WebKit's HTML5 media path needs autovideosink, supplied by this runtime
+# package on Arch. It is not a compile-time pkg-config dependency.
+if ! pacman -Qq gst-plugins-good >/dev/null 2>&1; then
+  needs_dependencies=true
+fi
 if [[ "$needs_dependencies" == true ]]; then
   "$root/scripts/install-arch-deps.sh"
 fi

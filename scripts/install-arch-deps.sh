@@ -18,6 +18,7 @@ packages=(
   pkgconf
   gtk4
   webkitgtk-6.0
+  gst-plugins-good
   glib2
   libsoup3
   desktop-file-utils
