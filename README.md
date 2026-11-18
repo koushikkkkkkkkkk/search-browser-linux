@@ -5,10 +5,11 @@ Sable is a native, Wayland-first Linux browser rebuilt from the public [Search](
 - **Rust** application and state model
 - **GTK4** custom browser chrome for CachyOS, Omarchy, and Hyprland
 - **WebKitGTK 6** for isolated web-page rendering
-- local session, bookmarks, and history under the XDG data directory
+- local session, bookmarks, history, and preferences under the XDG data directory
 - Search-derived side tabs, top tabs, carded page frame, omnibox, light/dark palette, and keyboard-first controls
+- ephemeral private tabs, WebKit-backed downloads, reader view, permission defaults, content hiding, credential-storage control, and Netscape/Chrome/Firefox bookmark import
 
-> Status: native browser foundation. The first runnable milestone is a real GTK/WebKit browser window with live tabs, navigation, persistent session/history/bookmarks, side/top layouts, and an isolated visual identity. Features such as private data stores, downloads UI, reader mode, content blocking, element hiding, password storage, split view, import, and extension support are intentionally not claimed until they are implemented and tested.
+> Status: native browser implementation in active development. Sable now compiles in CI and includes live tabs, navigation, persistent normal-session data, private WebKit sessions, side/top layouts, downloads, settings, reader view, and import. Split view, a full network rule-list blocker, a dedicated password-management UI, and user-installable extensions remain future work; they are not represented as complete.
 
 ## Install and run on Omarchy / CachyOS
 
@@ -34,24 +35,30 @@ cargo run --release
 
 ## What opens
 
-Sable starts as its own application with a blank page. Type an address in the central field, or type words to search DuckDuckGo. The first normal tab is persisted automatically; session, bookmarks, and history live only in:
+Sable starts as its own application with a blank page. Type an address in the central field, or type words to search DuckDuckGo. Search URL, JavaScript, lightweight element hiding, permissions, WebKit credential storage, and download location are configurable through the settings button. The first normal tab is persisted automatically; session, bookmarks, history, and preferences live only in:
 
 ```text
 $XDG_DATA_HOME/sable/
 # normally: ~/.local/share/sable/
 ```
 
-No normal Firefox profile, Firefox data, or Firefox executable is used.
+No normal Firefox profile, Firefox data, or Firefox executable is used. Private tabs use an ephemeral `WebKitNetworkSession`; their tabs are excluded from session restore and history, cannot create persistent bookmarks, and do not use persistent credential storage. Downloads are saved to the configured directory and surfaced in the Library for the current process.
 
 ## Controls available now
 
 | Control | Action |
 |---|---|
-| `+` | New tab |
+| `+` or `Ctrl+T` | New normal tab |
+| `◒` or `Ctrl+Shift+T` | New tab in an ephemeral private WebKit session |
+| `×` or `Ctrl+W` | Close the current tab |
+| `Ctrl+L` | Focus the omnibox |
+| `Aa` or `Ctrl+Shift+R` | Toggle reader styling on the current page |
 | `⇆` | Move the native tab rail between the side and top |
 | `←` / `→` / `↻` | Back / forward / reload |
-| `☆` | Add or remove the current page from bookmarks |
-| `☷` | Open history and bookmarks |
+| `☆` | Add or remove the current normal page from bookmarks |
+| `⇩` | Open the in-session download list |
+| `☷` or `Ctrl+Shift+H` | Open history, bookmarks, downloads, and bookmark import |
+| `⚙` | Configure search, privacy defaults, credentials, and download location |
 | Address field + Enter | Navigate or search |
 
 ## Dependencies
@@ -82,7 +89,7 @@ rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/sable"
 ```text
 src/main.rs       GTK application lifecycle
 src/window.rs     browser chrome, tabs, WebKit views, navigation, panels
-src/model.rs      tab/session/bookmark/history domain state
+src/model.rs      tab/session/bookmark/history/download/preference domain state
 src/storage.rs    XDG-local JSON persistence with atomic replacement
 src/theme.rs      Search-derived geometry and light/dark visual tokens
 ```
