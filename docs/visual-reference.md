@@ -1,70 +1,45 @@
-# Sable visual-reference protocol
+# Sable visual-reference protocol — HTML/CSS chrome reset
 
-Sable is a distinct Linux browser. Its interface takes measured inspiration from the
-upstream Search layout, but it deliberately uses the Sable name and mark rather than
-Search trademarks or iconography.
+Sable is a distinct Linux browser with a local HTML/CSS browser chrome. The target is a quiet, carded, sidebar-oriented visual hierarchy inspired by the public Search design, not a claim that AppKit/Safari pixels can be transported to Linux.
 
-## Reference state
+## Fixed review state
 
-The comparison source is the upstream Search repository's published README
-screenshot. It shows the intended quiet sidebar composition: a 232-point
-left rail, small toolbar tiles, 28-point tab rows, a muted selected-tab pill, and a
-single rounded page card on a pale frame.
+Use this state for all comparisons:
 
-The source image is intentionally not committed to this repository. To refresh it
-for a local review checkout, clone `driceroland/Search` outside the project and copy
-`.github/screenshot.png` into a local, ignored `.work/reference/` directory.
+1. CachyOS + Hyprland, scale `1.0`, at `1600 × 900` application pixels.
+2. Sable sidebar is visible at its fixed `252 px` host width.
+3. Four regular tabs and one private tab exist; a regular tab is active.
+4. No page has a visual site error; use a white, simple document for the active page.
+5. Capture light and dark system modes.
+6. Capture a second state with the address field focused via `Ctrl+L`.
 
-Use this test state when reviewing Sable:
+The reference may be the upstream Search public screenshot, but it is not committed or redistributed in this repository. Keep any local reference copy under ignored `.work/reference/`.
 
-1. Wayland/Hyprland session, compositor scale 1.0, system light mode.
-2. Sable window at 1600 × 900 CSS pixels (including GTK's normal system title bar).
-3. Sidebar layout selected; four ordinary tabs plus one new-tab row; one active tab.
-4. Address command field dismissed, no library panel, no settings dialog, and a
-   white page loaded in the content card. Capture a second state with `Ctrl+L`
-   to check the centred over-page command field.
-5. Repeat in dark mode to check palette inversion and contrast.
-
-## Measured targets
-
-These values are copied from upstream `Sources/Search/Design.swift` and adjacent
-layout code. They are implementation targets for GTK CSS and widget construction,
-not a claim that GTK and AppKit rasterize identically. `src/theme.rs` also contains
-unit tests that retain the core geometry, card, omnibox, and light/dark palette
-tokens in CI; use those tests together with the screenshot protocol below.
+## Measured CSS targets
 
 | Element | Target |
 | --- | ---: |
-| Sidebar width | 232 px |
-| Normal top strip | 52 px |
-| Compact / command strip | 36 px |
-| Sidebar tab row | 28 px |
-| Roomy sidebar tab row | 36 px |
-| Card gap around page | 8 px |
-| Page-card radius | 10 px |
-| Tab and pin-pill radius | 9 px |
-| Tab gap | 2 px |
-| Standard top tab width | 186 px |
-| Omnibox max width | 560 px |
-| Over-page omnibox height / radius | 50 px / 14 px |
-| Pinned/new-tab tile width | 30 px |
-| Card border opacity | 0.08 black |
-| Card shadow | 0.07 black, radius 6 px, y 1 px |
+| Native chrome host width | 252 px |
+| Chrome rail horizontal padding | 10 px |
+| Brand/control tile | 30 px |
+| Address field height / radius | 39 px / 11 px |
+| Tab row minimum height / radius | 34 px / 9 px |
+| Page well gap | 8 px |
+| Page frame radius | 12 px |
+| Page-frame border | 10% black (light) |
+| Host shadow | `0 1px 8px rgba(0, 0, 0, .08)` |
 
 ## Review checklist
 
-- The sidebar has no competing visual furniture: selected state is a soft grey pill;
-  hover is quieter; inactive labels are muted.
-- The page is visually primary and sits on an 8 px pale frame with a 10 px card.
-- Command navigation is transient and centred over the page. `Ctrl+L` exposes and
-  focuses it, `Enter` loads and hides it, and `Escape` dismisses it.
-- Light and dark variants preserve hierarchy without hard-coded page colours.
-- Capture before/after screenshots at the fixed state above and compare geometry,
-  palette, and state styling, allowing only platform text rasterization differences.
+- Chrome is fully painted: no desktop, wallpaper, or unrelated window content is visible through its rail, page well, or card during load.
+- Tab titles truncate rather than expanding the rail.
+- Selected tab is a muted, low-contrast pill; hover is quieter than selected state.
+- The address field remains the primary browser command surface.
+- Private state is visible but not alarmist.
+- Back and forward controls are visibly disabled when their history operations are unavailable.
+- Page content is directly hosted by WebKitGTK; no screenshot/texture copy artifacts or input-delay layer should exist.
+- Compare geometry and visual hierarchy, allowing platform-specific font rasterization and WebKit page-rendering differences.
 
 ## Limits
 
-Search is a native macOS SwiftUI/AppKit application; Sable is a native GTK4/WebKitGTK
-application on Linux. Pixel identity must therefore be demonstrated on a target
-CachyOS + Hyprland system through side-by-side screenshots, rather than inferred
-from source values alone.
+The chrome can be made CSS-precise because it is local HTML. The page content is still WebKitGTK on Linux, not macOS WKWebView, and its rendering, media support, GPU path, accessibility integration, and browser engine behavior are not evidence of Safari parity. Record actual target-system captures before claiming visual fidelity.

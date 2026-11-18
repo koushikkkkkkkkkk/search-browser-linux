@@ -1,9 +1,9 @@
 [package]
 name = "sable-browser"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.82"
-description = "A quiet, keyboard-first WebKit browser for Wayland Linux"
+description = "A Linux WebKit browser with a local HTML/CSS chrome"
 license = "MIT"
 repository = "https://github.com/koushikkkkkkkkkk/search-browser-linux"
 keywords = ["browser", "webkit", "gtk", "wayland", "linux"]

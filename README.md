@@ -1,121 +1,95 @@
-# Sable Browser for Linux
+# Sable for Linux
 
-Sable is a native, Wayland-first Linux browser rebuilt from the public [Search](https://github.com/driceroland/Search) design and behavior specification. It is **not** a Firefox theme, Firefox fork, Electron shell, or browser-profile hack.
+Sable is a standalone, Wayland-first Linux browser with a **local HTML/CSS browser chrome** and native WebKitGTK page views. It is a clean architectural reset—not a Firefox theme, Firefox fork, Electron shell, profile hack, or attempt to run AppKit/SwiftUI on Linux.
 
-- **Rust** application and state model
-- **GTK4** custom browser chrome for CachyOS, Omarchy, and Hyprland
-- **WebKitGTK 6** for isolated web-page rendering
-- local session, bookmarks, history, and preferences under the XDG data directory
-- Search-derived side tabs, top tabs, carded page frame, omnibox, light/dark palette, and keyboard-first controls
-- lazy WebKit restoration: only the selected saved tab initializes a WebKit view at launch
-- ephemeral private tabs, WebKit-backed downloads, reader view, split panes, permission defaults, content hiding, credential-storage control, local CSS/JavaScript content extensions, and Netscape/Chrome/Firefox bookmark import
+The design direction is informed by the restraint and information hierarchy of [Search](https://github.com/driceroland/Search), while using distinct Sable branding and a Linux-native runtime.
 
-> Status: native browser implementation in active development. Sable now compiles in CI and includes live tabs, navigation, persistent normal-session data, private WebKit sessions, side/top layouts, downloads, settings, reader view, split panes, import, and local content extensions. A full network rule-list blocker and a dedicated password-management UI remain future work; they are not represented as complete.
+> **Architecture reset — Option B.** The previous all-GTK custom chrome has been removed. Sable now uses a trusted local HTML/CSS document for the tab rail and address controls, plus separate native WebKitGTK views for websites. This provides CSS-level control over the browser UI without embedding one toolkit into another or using an off-screen texture bridge.
 
-## Install and run on Omarchy / CachyOS
+## What works now
 
-This no longer needs Firefox, Python, Mach, `uv`, or a source checkout of Gecko.
+- local HTML/CSS Sable chrome: tab list, tab close controls, address/search field, page status, back/forward/reload, and private/new tab controls
+- normal and ephemeral private WebKitGTK tabs
+- direct native GTK/WebKitGTK page hosting for Wayland (no X11-only child-window embedding)
+- URL navigation and DuckDuckGo search fallback
+- native shortcuts: `Ctrl+L`, `Ctrl+T`, `Ctrl+Shift+T`, `Ctrl+W`, `Ctrl+R`, `Alt+Left`, and `Alt+Right`
+- session restoration of regular tabs, with lazy WebKit view construction for inactive restored tabs
+- explicit opaque host/page surfaces intended to avoid compositor/desktop bleed-through while pages initialize
+- a small, typed JSON bridge between the local chrome and the native controller
 
-From a terminal on CachyOS, Omarchy, or another Arch-based system, this single
-command clones, installs required native packages (with a normal `sudo` prompt),
-builds the optimized release binary, installs it under `~/.local`, and launches it:
+Downloads, bookmark/history UI, reader mode, split panes, extension APIs, and a permission UI are intentionally **not carried over** from the retired architecture. They must be rebuilt against the new bridge rather than silently bolted onto it.
+
+## Install and run on CachyOS / Arch / Hyprland
+
+From a terminal on an Arch-based system, this command clones the current branch, installs native dependencies when needed, builds the optimized binary, installs it under `~/.local`, and starts it:
 
 ```bash
 git clone --branch arena/4e282143-search-browser-linux --single-branch https://github.com/koushikkkkkkkkkk/search-browser-linux.git && cd search-browser-linux && ./scripts/install-arch.sh --run
 ```
 
-Subsequent source-checkout launches use the optimized release profile:
+For a source checkout after dependencies are installed:
 
 ```bash
 ./scripts/run.sh
 ```
 
-`SABLE_PREFIX=/some/prefix ./scripts/install-arch.sh` installs the binary and desktop
-entry under a different user-writable prefix. The first Cargo build downloads Rust
-crates and can take several minutes; later release builds are incremental.
+Sable uses the system `webkitgtk-6.0` package rather than bundling Chromium or Electron. The first Rust build downloads crates and can take several minutes; subsequent release builds are incremental.
 
-## What opens
-
-Sable starts as its own application with a blank page. Press `Ctrl+L` (or open a new tab) to raise the central command field, then type an address or words to search DuckDuckGo. Search URL, JavaScript, lightweight element hiding, permissions, WebKit credential storage, and download location are configurable through Settings (`Ctrl+,`). The first normal tab is persisted automatically; session, bookmarks, history, and preferences live only in:
-
-```text
-$XDG_DATA_HOME/sable/
-# normally: ~/.local/share/sable/
-```
-
-No normal Firefox profile, Firefox data, or Firefox executable is used. Private tabs use an ephemeral `WebKitNetworkSession`; their tabs are excluded from session restore and history, cannot create persistent bookmarks, and do not use persistent credential storage. Downloads are saved to the configured directory and surfaced in the Library for the current process.
-
-### Local content extensions
-
-Sable loads local `.css` and `.js` files from:
-
-```text
-$XDG_DATA_HOME/sable/extensions/
-# normally: ~/.local/share/sable/extensions/
-```
-
-CSS files are installed as WebKit user styles and JavaScript files run at document start in all frames. Enable or disable them in **Settings**; reload an existing page after changing the files or preference. These extensions are intentionally simple, local, and unrestricted: only place code you trust in this directory.
-
-## Controls available now
+## Controls
 
 | Control | Action |
-|---|---|
-| `+` or `Ctrl+T` | New normal tab and raise the command field |
-| `◒` or `Ctrl+Shift+T` | New tab in an ephemeral private WebKit session and raise the command field |
-| `Ctrl+W` | Close the current tab |
-| `Ctrl+L` / `Escape` | Raise / dismiss the centred over-page omnibox |
-| `Ctrl+Shift+R` | Toggle reader styling on the current page |
-| `Ctrl+Shift+Enter` | Open or close a side-by-side live WebKit pane for the current tab |
-| `⇆` | Move the native tab rail between the side and top |
-| `Alt+Left` / `Alt+Right` / `Ctrl+R` | Back / forward / reload |
-| `Ctrl+D` | Add or remove the current normal page from bookmarks |
-| `Ctrl+Shift+J` | Open the in-session download list |
-| `Ctrl+Y` or `Ctrl+Shift+H` | Open history, bookmarks, downloads, and bookmark import |
-| `Ctrl+,` | Configure search, privacy defaults, credentials, extensions, and download location |
-| Command field + Enter | Navigate or search |
-
-## Dependencies
-
-`install-arch-deps.sh` installs these Arch packages:
-
-- `base-devel`, `pkgconf`, `rust`, `cargo`
-- `gtk4`, `webkitgtk-6.0`
-- `glib2`, `libsoup3`, `desktop-file-utils`
-
-If Pacman reports a mirror 404, repair the Omarchy mirror first; that is a system-package mirror issue, not a Sable build issue.
-
-## Development commands
-
-```bash
-# Format and run Rust unit tests.
-./scripts/check.sh
-
-# Run without the helper script.
-cargo run
-
-# Remove all local Sable browsing data.
-rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/sable"
-```
+| --- | --- |
+| `Ctrl+L` | Focus and select the address field |
+| `Ctrl+T` | New regular tab |
+| `Ctrl+Shift+T` | New ephemeral private tab |
+| `Ctrl+W` | Close active tab |
+| `Ctrl+R` | Reload active page |
+| `Alt+Left` / `Alt+Right` | Back / forward |
+| Address field + Enter | Load an address or search DuckDuckGo |
 
 ## Architecture
 
 ```text
-src/main.rs       GTK application lifecycle
-src/window.rs     browser chrome, tabs, WebKit views, navigation, panels
-src/model.rs      tab/session/bookmark/history/download/preference domain state
-src/storage.rs    XDG-local JSON persistence with atomic replacement
-src/theme.rs      Search-derived geometry and light/dark visual tokens
+Trusted local chrome document                 Untrusted web content
+ui/chrome.html                                one WebKitWebView per browser tab
+       │                                                 │
+       │ JSON action: new/select/close/navigate          │ normal WebKitGTK navigation
+       ▼                                                 ▼
+src/window.rs native controller ─────── GTK4 layout / direct native hosting
+       │
+       ├── serializes display-only ChromeState back into the local document
+       ├── owns normal and ephemeral WebKit NetworkSessions
+       └── persists regular-tab session metadata
 ```
 
-The original Search project is an important design and behavior reference. Sable does not reuse the `Search` name or icon; those are reserved by Office Commun in the upstream project.
+The chrome is compiled into the application with `include_str!`; it has no remote assets or framework runtime. Its `UserContentManager` exposes one `sable` message endpoint. Website views are built separately and do not get that endpoint, so page JavaScript cannot issue tab or navigation commands to the controller.
 
-## Verification protocols
+The GTK side deliberately stays small: it lays out the opaque chrome host and page host, owns the Wayland-native WebKitGTK views, and does not try to place a GTK surface inside a foreign window or copy browser frames through a custom GPU compositor. See [`docs/architecture.md`](docs/architecture.md) for the boundary and trade-offs.
 
-- `docs/visual-reference.md` specifies the fixed Search-comparison screenshot state.
-- `docs/performance-reference.md` specifies CachyOS + Hyprland launch, memory, and
-  idle-CPU measurements. It documents the required proof rather than claiming
-  benchmark results that have not been measured on target hardware.
+## Data
 
-## License
+Sable keeps its session metadata under:
 
-Sable source is MIT licensed. See [LICENSE](LICENSE). Search remains separately licensed by its authors; see [ATTRIBUTION.md](ATTRIBUTION.md).
+```text
+$XDG_DATA_HOME/sable/session.json
+# normally: ~/.local/share/sable/session.json
+```
+
+Private tabs are excluded from the saved session. Version 0.2 uses a new session format; the retired native-chrome session shape is intentionally not migrated.
+
+## Development
+
+```bash
+# Format, tests, and Clippy.
+./scripts/check.sh
+
+# Build an optimized binary.
+cargo build --release
+
+# Test without existing Sable session state.
+XDG_DATA_HOME="$(mktemp -d)" ./target/release/sable-browser
+```
+
+## License and attribution
+
+Sable is MIT licensed; see [LICENSE](LICENSE). Search remains a separate project by its authors. Sable does not include or reuse Search’s name, icon, or source files; see [ATTRIBUTION.md](ATTRIBUTION.md).

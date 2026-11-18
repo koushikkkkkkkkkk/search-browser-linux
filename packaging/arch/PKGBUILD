@@ -2,7 +2,7 @@
 pkgname=sable-browser
 pkgver=0.1.0
 pkgrel=1
-pkgdesc='A quiet, keyboard-first WebKit browser for Wayland Linux'
+pkgdesc='A Linux WebKit browser with a local HTML/CSS chrome'
 arch=('x86_64' 'aarch64')
 url='https://github.com/koushikkkkkkkkkk/search-browser-linux'
 license=('MIT')

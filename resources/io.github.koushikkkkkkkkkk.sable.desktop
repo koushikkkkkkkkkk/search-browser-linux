@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Sable
-Comment=A quiet, keyboard-first WebKit browser
+Comment=A Linux WebKit browser with a local HTML/CSS chrome
 Exec=sable-browser %U
 Terminal=false
 Categories=Network;WebBrowser;
