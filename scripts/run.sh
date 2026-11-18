@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and run the native Sable browser from this checkout.
+# Build and run an optimized native Sable browser from this checkout.
 set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -33,4 +33,4 @@ EOF
   exit 2
 fi
 
-exec cargo run "$@"
+exec cargo run --release "$@"

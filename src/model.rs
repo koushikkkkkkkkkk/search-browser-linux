@@ -65,7 +65,10 @@ pub struct Tab {
     pub pinned: bool,
     pub private: bool,
     pub reader_mode: bool,
-    pub view: WebView,
+    /// Restored tabs keep only their inexpensive session metadata until they
+    /// become active. This avoids initializing a WebKit view for every tab at
+    /// launch; BrowserWindow builds and attaches the view on first selection.
+    pub view: Option<WebView>,
     pub container: GtkBox,
     pub split_view: Option<WebView>,
 }

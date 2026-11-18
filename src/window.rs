@@ -308,7 +308,7 @@ impl BrowserWindow {
         BrowserWindow::apply_layout(&browser);
         BrowserWindow::restore_session(&browser, saved.tabs, saved.active);
         if browser.state.borrow().tabs.is_empty() {
-            browser.create_tab(BLANK_PAGE, false, None, None, false);
+            browser.create_tab(BLANK_PAGE, false, None, None, true);
         }
         browser.ui.window.present();
         browser
@@ -629,12 +629,39 @@ impl BrowserWindow {
     }
 
     fn restore_session(this: &Rc<Self>, tabs: Vec<SavedTab>, active: Option<TabId>) {
+        // Restored tabs deliberately do not make WebKit views while the
+        // session is reconstructed. Only the selected tab is hydrated below.
+        // They are also inserted as one batch: repeatedly redrawing and
+        // rewriting a 200-tab session makes launch needlessly quadratic.
+        let fallback = tabs.first().map(|tab| tab.id);
         for tab in tabs {
-            this.create_tab(&tab.uri, tab.pinned, Some(tab.id), Some(tab.title), false);
+            this.create_restored_tab(tab);
         }
-        if let Some(active) = active {
+        let selected = active
+            .filter(|id| this.state.borrow().tab(*id).is_some())
+            .or(fallback);
+        if let Some(active) = selected {
             this.activate(active);
         }
+    }
+
+    fn create_restored_tab(self: &Rc<Self>, tab: SavedTab) {
+        let container = GtkBox::new(Orientation::Horizontal, 1);
+        container.set_hexpand(true);
+        container.set_vexpand(true);
+        let id = self.state.borrow_mut().reserve_id(Some(tab.id));
+        self.ui.stack.add_named(&container, Some(&id.to_string()));
+        self.state.borrow_mut().tabs.push(Tab {
+            id,
+            title: tab.title,
+            uri: tab.uri,
+            pinned: tab.pinned,
+            private: false,
+            reader_mode: false,
+            view: None,
+            container,
+            split_view: None,
+        });
     }
 
     fn create_tab(
@@ -661,11 +688,9 @@ impl BrowserWindow {
         select: bool,
         private: bool,
     ) {
-        let view = self.build_web_view(private);
         let container = GtkBox::new(Orientation::Horizontal, 1);
         container.set_hexpand(true);
         container.set_vexpand(true);
-        container.append(&view);
         let id = self.state.borrow_mut().reserve_id(restored_id);
         let title = restored_title.unwrap_or_else(|| "New Tab".to_owned());
         let saved_uri = uri.to_owned();
@@ -678,18 +703,41 @@ impl BrowserWindow {
             pinned,
             private,
             reader_mode: false,
-            view: view.clone(),
+            view: None,
             container,
             split_view: None,
         });
-        self.connect_view(id, &view);
-        view.load_uri(uri);
-        if select || self.state.borrow().active.is_none() {
+        if select {
             self.activate(id);
         } else {
             self.render_tabs();
         }
         self.persist();
+    }
+
+    /// Hydrate one tab on demand. Session restore records every saved tab but
+    /// waits to make its WebKit view until it is selected.
+    fn ensure_tab_view(self: &Rc<Self>, id: TabId) -> Option<WebView> {
+        if let Some(view) = self.state.borrow().tab(id).and_then(|tab| tab.view.clone()) {
+            return Some(view);
+        }
+
+        let (private, uri, container) = {
+            let state = self.state.borrow();
+            let tab = state.tab(id)?;
+            (tab.private, tab.uri.clone(), tab.container.clone())
+        };
+        let view = self.build_web_view(private);
+        container.append(&view);
+        if let Some(tab) = self.state.borrow_mut().tab_mut(id) {
+            tab.view = Some(view.clone());
+        } else {
+            container.remove(&view);
+            return None;
+        }
+        self.connect_view(id, &view);
+        view.load_uri(&uri);
+        Some(view)
     }
 
     fn build_web_view(&self, private: bool) -> WebView {
@@ -820,6 +868,7 @@ impl BrowserWindow {
             state.active = Some(id);
             state.tab(id).map(|tab| tab.uri.clone()).unwrap_or_default()
         };
+        let _ = self.ensure_tab_view(id);
         self.ui.stack.set_visible_child_name(&id.to_string());
         self.ui.address.set_text(&uri);
         self.render_tabs();
@@ -870,7 +919,7 @@ impl BrowserWindow {
         self.ui.command_scrim.set_visible(false);
     }
 
-    fn navigate_active(&self, input: &str) {
+    fn navigate_active(self: &Rc<Self>, input: &str) {
         let search_template = self.state.borrow().preferences.search_template.clone();
         let uri = normalize_address_with_template(input, &search_template);
         self.with_active_view(|view| view.load_uri(&uri));
@@ -878,21 +927,28 @@ impl BrowserWindow {
         self.dismiss_command_bar();
     }
 
-    fn with_active_view(&self, operation: impl FnOnce(&WebView)) {
-        let view = self.state.borrow().active_tab().map(|tab| tab.view.clone());
-        if let Some(view) = view {
+    fn with_active_view(self: &Rc<Self>, operation: impl FnOnce(&WebView)) {
+        let Some(id) = self.state.borrow().active else {
+            return;
+        };
+        if let Some(view) = self.ensure_tab_view(id) {
             operation(&view);
         }
     }
 
     fn toggle_split_view(self: &Rc<Self>) {
-        let (id, uri, private, container, split_view) = {
+        let Some(id) = self.state.borrow().active else {
+            return;
+        };
+        if self.ensure_tab_view(id).is_none() {
+            return;
+        }
+        let (uri, private, container, split_view) = {
             let state = self.state.borrow();
-            let Some(tab) = state.active_tab() else {
+            let Some(tab) = state.tab(id) else {
                 return;
             };
             (
-                tab.id,
                 tab.uri.clone(),
                 tab.private,
                 tab.container.clone(),
@@ -920,16 +976,19 @@ impl BrowserWindow {
     }
 
     fn toggle_reader(self: &Rc<Self>) {
-        let (view, enabled) = {
+        let Some(active) = self.state.borrow().active else {
+            return;
+        };
+        let Some(view) = self.ensure_tab_view(active) else {
+            return;
+        };
+        let enabled = {
             let mut state = self.state.borrow_mut();
-            let Some(active) = state.active else {
-                return;
-            };
             let Some(tab) = state.tab_mut(active) else {
                 return;
             };
             tab.reader_mode = !tab.reader_mode;
-            (tab.view.clone(), tab.reader_mode)
+            tab.reader_mode
         };
         let script = if enabled {
             READER_ENABLE_SCRIPT
@@ -1111,7 +1170,10 @@ impl BrowserWindow {
                 .tabs
                 .iter()
                 .flat_map(|tab| {
-                    std::iter::once(tab.view.clone()).chain(tab.split_view.iter().cloned())
+                    tab.view
+                        .iter()
+                        .cloned()
+                        .chain(tab.split_view.iter().cloned())
                 })
                 .collect::<Vec<_>>()
         };

@@ -7,6 +7,7 @@ Sable is a native, Wayland-first Linux browser rebuilt from the public [Search](
 - **WebKitGTK 6** for isolated web-page rendering
 - local session, bookmarks, history, and preferences under the XDG data directory
 - Search-derived side tabs, top tabs, carded page frame, omnibox, light/dark palette, and keyboard-first controls
+- lazy WebKit restoration: only the selected saved tab initializes a WebKit view at launch
 - ephemeral private tabs, WebKit-backed downloads, reader view, split panes, permission defaults, content hiding, credential-storage control, local CSS/JavaScript content extensions, and Netscape/Chrome/Firefox bookmark import
 
 > Status: native browser implementation in active development. Sable now compiles in CI and includes live tabs, navigation, persistent normal-session data, private WebKit sessions, side/top layouts, downloads, settings, reader view, split panes, import, and local content extensions. A full network rule-list blocker and a dedicated password-management UI remain future work; they are not represented as complete.
@@ -15,23 +16,23 @@ Sable is a native, Wayland-first Linux browser rebuilt from the public [Search](
 
 This no longer needs Firefox, Python, Mach, `uv`, or a source checkout of Gecko.
 
+From a terminal on CachyOS, Omarchy, or another Arch-based system, this single
+command clones, installs required native packages (with a normal `sudo` prompt),
+builds the optimized release binary, installs it under `~/.local`, and launches it:
+
 ```bash
-git clone --branch arena/4e282143-search-browser-linux --single-branch \
-  https://github.com/koushikkkkkkkkkk/search-browser-linux.git
-cd search-browser-linux
+git clone --branch arena/4e282143-search-browser-linux --single-branch https://github.com/koushikkkkkkkkkk/search-browser-linux.git && cd search-browser-linux && ./scripts/install-arch.sh --run
+```
 
-# Installs the native compiler and WebKit/GTK development libraries.
-./scripts/install-arch-deps.sh
+Subsequent source-checkout launches use the optimized release profile:
 
-# Builds and launches the native browser.
+```bash
 ./scripts/run.sh
 ```
 
-The first Cargo build downloads Rust crates and can take several minutes. Later runs are incremental. For an optimized binary:
-
-```bash
-cargo run --release
-```
+`SABLE_PREFIX=/some/prefix ./scripts/install-arch.sh` installs the binary and desktop
+entry under a different user-writable prefix. The first Cargo build downloads Rust
+crates and can take several minutes; later release builds are incremental.
 
 ## What opens
 
@@ -107,6 +108,13 @@ src/theme.rs      Search-derived geometry and light/dark visual tokens
 ```
 
 The original Search project is an important design and behavior reference. Sable does not reuse the `Search` name or icon; those are reserved by Office Commun in the upstream project.
+
+## Verification protocols
+
+- `docs/visual-reference.md` specifies the fixed Search-comparison screenshot state.
+- `docs/performance-reference.md` specifies CachyOS + Hyprland launch, memory, and
+  idle-CPU measurements. It documents the required proof rather than claiming
+  benchmark results that have not been measured on target hardware.
 
 ## License
 
