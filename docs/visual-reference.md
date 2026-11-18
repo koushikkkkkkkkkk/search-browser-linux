@@ -57,7 +57,7 @@ tokens in CI; use those tests together with the screenshot protocol below.
   hover is quieter; inactive labels are muted.
 - The page is visually primary and sits on an 8 px pale frame with a 10 px card.
 - Command navigation is transient and centred over the page. `Ctrl+L` exposes and
-  focuses it, `Enter` loads and hides it, and `Escape` or a click on the scrim dismisses it.
+  focuses it, `Enter` loads and hides it, and `Escape` dismisses it.
 - Light and dark variants preserve hierarchy without hard-coded page colours.
 - Capture before/after screenshots at the fixed state above and compare geometry,
   palette, and state styling, allowing only platform text rasterization differences.

@@ -10,8 +10,21 @@ window {
   font-family: Inter, Cantarell, sans-serif;
 }
 
-#sable-root {
+/* GTK boxes are transparent unless their own CSS node paints a background.
+ * Keep every chrome and page staging layer explicitly opaque so WebKit's empty
+ * pages can never reveal the compositor or desktop behind Sable. */
+#sable-root,
+#sable-window-content,
+#sable-page-area {
   background: #f4f4f4;
+}
+
+#sable-content-overlay,
+#sable-content-row,
+#sable-page-stack,
+#sable-page-stage,
+#sable-page-card {
+  background: #ffffff;
 }
 
 #sable-sidebar {
@@ -152,10 +165,6 @@ window {
 
 /* The command field is raised above the page, as Search's over-page
  * omnibox is. It is intentionally the only item in this surface. */
-#sable-command-scrim {
-  background: rgba(255, 255, 255, 0.74);
-}
-
 #sable-topbar {
   background: transparent;
 }
@@ -221,6 +230,8 @@ window {
 @media (prefers-color-scheme: dark) {
   window,
   #sable-root,
+  #sable-window-content,
+  #sable-page-area,
   #sable-sidebar,
   .sable-status {
     background: #131313;
@@ -268,7 +279,10 @@ window {
   #sable-bookmark:hover,
   #sable-library:hover { background: #363636; color: #ededed; }
 
-  #sable-command-scrim { background: rgba(28, 28, 28, 0.74); }
+  #sable-content-overlay,
+  #sable-content-row,
+  #sable-page-stack,
+  #sable-page-stage,
   #sable-page-card,
   #sable-address,
   #sable-panel { background: #1c1c1c; border-color: #333333; color: #ededed; }
@@ -300,6 +314,8 @@ mod tests {
     #[test]
     fn keeps_the_measured_search_layout_tokens() {
         for token in [
+            "#sable-window-content",
+            "#sable-page-stage",
             "min-width: 232px;",
             "min-height: 28px;",
             "padding: 8px;",

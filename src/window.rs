@@ -6,7 +6,7 @@ use crate::storage::{unix_time, Store};
 use gtk::gio;
 use gtk::prelude::*;
 use gtk::{
-    Align, Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, Dialog, Entry,
+    gdk, Align, Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, Dialog, Entry,
     FileChooserAction, FileChooserNative, Label, Orientation, Overlay, ResponseType, Revealer,
     ScrolledWindow, Stack,
 };
@@ -31,7 +31,6 @@ struct Ui {
     tab_scroller: ScrolledWindow,
     stack: Stack,
     topbar: GtkBox,
-    command_scrim: GtkBox,
     status: Label,
     address: Entry,
     library: Revealer,
@@ -74,6 +73,7 @@ impl BrowserWindow {
         window.set_widget_name("sable-root");
 
         let root = GtkBox::new(Orientation::Horizontal, 0);
+        root.set_widget_name("sable-window-content");
         root.set_hexpand(true);
         root.set_vexpand(true);
 
@@ -183,9 +183,11 @@ impl BrowserWindow {
         }
 
         let content_row = GtkBox::new(Orientation::Horizontal, 0);
+        content_row.set_widget_name("sable-content-row");
         content_row.set_hexpand(true);
         content_row.set_vexpand(true);
         let stack = Stack::new();
+        stack.set_widget_name("sable-page-stack");
         stack.set_hexpand(true);
         stack.set_vexpand(true);
         stack.set_transition_type(gtk::StackTransitionType::Crossfade);
@@ -218,14 +220,10 @@ impl BrowserWindow {
         content_row.append(&library);
 
         let content_overlay = Overlay::new();
+        content_overlay.set_widget_name("sable-content-overlay");
         content_overlay.set_hexpand(true);
         content_overlay.set_vexpand(true);
         content_overlay.set_child(Some(&content_row));
-        let command_scrim = GtkBox::new(Orientation::Vertical, 0);
-        command_scrim.set_widget_name("sable-command-scrim");
-        command_scrim.set_hexpand(true);
-        command_scrim.set_vexpand(true);
-        content_overlay.add_overlay(&command_scrim);
         content_overlay.add_overlay(&topbar);
 
         let status = Label::new(Some("Ready"));
@@ -249,7 +247,6 @@ impl BrowserWindow {
             tab_scroller,
             stack,
             topbar,
-            command_scrim,
             status,
             address,
             library,
@@ -267,16 +264,7 @@ impl BrowserWindow {
         // Search keeps page chrome out of the page's way. Sable follows that
         // model with a transient over-page command field invoked by shortcuts.
         browser.ui.topbar.set_visible(false);
-        browser.ui.command_scrim.set_visible(false);
         browser.ui.status.set_visible(false);
-        let dismiss_scrim = gtk::GestureClick::new();
-        let weak = Rc::downgrade(&browser);
-        dismiss_scrim.connect_pressed(move |_, _, _, _| {
-            if let Some(browser) = weak.upgrade() {
-                browser.dismiss_command_bar();
-            }
-        });
-        browser.ui.command_scrim.add_controller(dismiss_scrim);
 
         BrowserWindow::connect_actions(
             &browser,
@@ -647,6 +635,7 @@ impl BrowserWindow {
 
     fn create_restored_tab(self: &Rc<Self>, tab: SavedTab) {
         let container = GtkBox::new(Orientation::Horizontal, 1);
+        container.set_widget_name("sable-page-stage");
         container.set_hexpand(true);
         container.set_vexpand(true);
         let id = self.state.borrow_mut().reserve_id(Some(tab.id));
@@ -689,6 +678,7 @@ impl BrowserWindow {
         private: bool,
     ) {
         let container = GtkBox::new(Orientation::Horizontal, 1);
+        container.set_widget_name("sable-page-stage");
         container.set_hexpand(true);
         container.set_vexpand(true);
         let id = self.state.borrow_mut().reserve_id(restored_id);
@@ -755,6 +745,10 @@ impl BrowserWindow {
             .settings(&settings)
             .user_content_manager(&content_manager)
             .build();
+        // WebKit defaults to white, but setting an opaque colour explicitly is
+        // essential on compositors that otherwise blend an unpainted blank
+        // page with the desktop while the first frame is being produced.
+        view.set_background_color(&gdk::RGBA::new(1.0, 1.0, 1.0, 1.0));
         view.set_hexpand(true);
         view.set_vexpand(true);
         view
@@ -908,7 +902,6 @@ impl BrowserWindow {
     }
 
     fn show_command_bar(&self) {
-        self.ui.command_scrim.set_visible(true);
         self.ui.topbar.set_visible(true);
         self.ui.address.grab_focus();
         self.ui.address.select_region(0, -1);
@@ -916,7 +909,6 @@ impl BrowserWindow {
 
     fn dismiss_command_bar(&self) {
         self.ui.topbar.set_visible(false);
-        self.ui.command_scrim.set_visible(false);
     }
 
     fn navigate_active(self: &Rc<Self>, input: &str) {
