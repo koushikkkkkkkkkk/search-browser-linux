@@ -343,14 +343,14 @@ impl BrowserWindow {
         });
 
         let weak = Rc::downgrade(self);
-        view.connect_notify_local(Some("title"), move |view, _| {
+        view.connect_title_notify(move |view| {
             if let Some(browser) = weak.upgrade() {
                 browser.update_tab_title(id, view.title().unwrap_or_default().to_string());
             }
         });
 
         let weak = Rc::downgrade(self);
-        view.connect_notify_local(Some("uri"), move |view, _| {
+        view.connect_uri_notify(move |view| {
             if let Some(browser) = weak.upgrade() {
                 browser.update_tab_uri(id, view.uri().unwrap_or_default().to_string());
             }

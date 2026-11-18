@@ -21,11 +21,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: Check formatting
-        run: cargo fmt --all -- --check
       - name: Compile the native application
         run: cargo check --all-targets
       - name: Run model and URL tests
         run: cargo test
       - name: Run Clippy
         run: cargo clippy --all-targets -- -D warnings
+      - name: Check formatting
+        run: cargo fmt --all -- --check
