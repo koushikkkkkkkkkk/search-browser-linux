@@ -3,8 +3,8 @@ use crate::model::{
     TabLayout,
 };
 use crate::storage::{unix_time, Store};
-use gtk::prelude::*;
 use gtk::gio;
+use gtk::prelude::*;
 use gtk::{
     Align, Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, Dialog, Entry,
     FileChooserAction, FileChooserNative, Label, Orientation, ResponseType, Revealer,
@@ -52,7 +52,8 @@ impl BrowserWindow {
         let history = store.load_history();
         let preferences = store.load_preferences();
         let layout = saved.layout.clone();
-        let normal_session = NetworkSession::default().expect("WebKit did not provide a network session");
+        let normal_session =
+            NetworkSession::default().expect("WebKit did not provide a network session");
         normal_session.set_itp_enabled(true);
         normal_session
             .set_persistent_credential_storage_enabled(preferences.persistent_credentials);
@@ -574,7 +575,10 @@ impl BrowserWindow {
                 drop(state);
                 if allow {
                     request.allow();
-                    browser.ui.status.set_text("Site permission allowed for this session");
+                    browser
+                        .ui
+                        .status
+                        .set_text("Site permission allowed for this session");
                 } else {
                     request.deny();
                     browser
@@ -715,23 +719,23 @@ impl BrowserWindow {
         } else {
             READER_DISABLE_SCRIPT
         };
-        view.evaluate_javascript(
-            script,
-            None,
-            None,
-            None::<&gio::Cancellable>,
-            |_| {},
-        );
-        self.ui
-            .status
-            .set_text(if enabled { "Reader view enabled" } else { "Reader view disabled" });
+        view.evaluate_javascript(script, None, None, None::<&gio::Cancellable>, |_| {});
+        self.ui.status.set_text(if enabled {
+            "Reader view enabled"
+        } else {
+            "Reader view disabled"
+        });
     }
 
     fn toggle_bookmark(self: &Rc<Self>) {
         let (title, uri) = match self.state.borrow().active_tab() {
-            Some(tab) if !tab.private && tab.uri != BLANK_PAGE => (tab.title.clone(), tab.uri.clone()),
+            Some(tab) if !tab.private && tab.uri != BLANK_PAGE => {
+                (tab.title.clone(), tab.uri.clone())
+            }
             Some(_) => {
-                self.ui.status.set_text("Private tabs cannot create persistent bookmarks");
+                self.ui
+                    .status
+                    .set_text("Private tabs cannot create persistent bookmarks");
                 return;
             }
             None => return,
@@ -775,7 +779,9 @@ impl BrowserWindow {
 
     fn import_bookmarks_from_path(self: &Rc<Self>, path: &Path) {
         let Ok(contents) = fs::read_to_string(path) else {
-            self.ui.status.set_text("Could not read the bookmark export");
+            self.ui
+                .status
+                .set_text("Could not read the bookmark export");
             return;
         };
         let imported = parse_bookmark_html(&contents, unix_time());
@@ -783,7 +789,11 @@ impl BrowserWindow {
             let mut state = self.state.borrow_mut();
             let mut added = 0;
             for bookmark in imported {
-                if !state.bookmarks.iter().any(|saved| saved.uri == bookmark.uri) {
+                if !state
+                    .bookmarks
+                    .iter()
+                    .any(|saved| saved.uri == bookmark.uri)
+                {
                     state.bookmarks.push(bookmark);
                     added += 1;
                 }
@@ -791,7 +801,9 @@ impl BrowserWindow {
             added
         };
         self.persist();
-        self.ui.status.set_text(&format!("Imported {added} bookmarks"));
+        self.ui
+            .status
+            .set_text(&format!("Imported {added} bookmarks"));
         if self.ui.library.reveals_child() {
             self.refresh_library();
         }
@@ -833,7 +845,8 @@ impl BrowserWindow {
 
         let javascript = CheckButton::with_label("Enable JavaScript");
         javascript.set_active(preferences.javascript_enabled);
-        let content_blocking = CheckButton::with_label("Hide common advertising and tracking elements");
+        let content_blocking =
+            CheckButton::with_label("Hide common advertising and tracking elements");
         content_blocking.set_active(preferences.content_blocking);
         let permissions = CheckButton::with_label("Automatically allow site permission requests");
         permissions.set_active(preferences.allow_permission_requests);
@@ -873,7 +886,11 @@ impl BrowserWindow {
         let views = {
             let mut state = self.state.borrow_mut();
             state.preferences = preferences.clone();
-            state.tabs.iter().map(|tab| tab.view.clone()).collect::<Vec<_>>()
+            state
+                .tabs
+                .iter()
+                .map(|tab| tab.view.clone())
+                .collect::<Vec<_>>()
         };
         self.normal_session
             .set_persistent_credential_storage_enabled(preferences.persistent_credentials);
@@ -1091,7 +1108,11 @@ impl BrowserWindow {
             self.ui.library_list.remove(&child);
         }
 
-        let (downloads, bookmarks, history): (Vec<DownloadRecord>, Vec<Bookmark>, Vec<HistoryEntry>) = {
+        let (downloads, bookmarks, history): (
+            Vec<DownloadRecord>,
+            Vec<Bookmark>,
+            Vec<HistoryEntry>,
+        ) = {
             let state = self.state.borrow();
             (
                 state.downloads.clone(),
@@ -1248,10 +1269,15 @@ fn parse_bookmark_html(contents: &str, imported_at: u64) -> Vec<Bookmark> {
             .find("</a>")
             .map(|offset| href_end + offset);
         let title = match (title_start, title_end) {
-            (Some(start), Some(end)) if end >= start => html_unescape(&strip_html(&contents[start..end])),
+            (Some(start), Some(end)) if end >= start => {
+                html_unescape(&strip_html(&contents[start..end]))
+            }
             _ => uri.clone(),
         };
-        if !bookmarks.iter().any(|bookmark: &Bookmark| bookmark.uri == uri) {
+        if !bookmarks
+            .iter()
+            .any(|bookmark: &Bookmark| bookmark.uri == uri)
+        {
             bookmarks.push(Bookmark {
                 title: if title.is_empty() { uri.clone() } else { title },
                 uri,
@@ -1440,7 +1466,10 @@ mod tests {
     #[test]
     fn uses_the_configured_search_template() {
         assert_eq!(
-            normalize_address_with_template("sable browser", "https://search.example/?term={query}"),
+            normalize_address_with_template(
+                "sable browser",
+                "https://search.example/?term={query}"
+            ),
             "https://search.example/?term=sable+browser"
         );
     }
