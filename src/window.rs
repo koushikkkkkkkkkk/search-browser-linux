@@ -197,6 +197,7 @@ impl BrowserWindow {
         browser
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn connect_actions(
         this: &Rc<Self>,
         new_tab: Button,

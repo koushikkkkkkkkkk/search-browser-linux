@@ -3,16 +3,11 @@ use webkit6::WebView;
 
 pub type TabId = u64;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum TabLayout {
+    #[default]
     Side,
     Top,
-}
-
-impl Default for TabLayout {
-    fn default() -> Self {
-        Self::Side
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -90,11 +85,6 @@ impl BrowserState {
     pub fn active_tab(&self) -> Option<&Tab> {
         let id = self.active?;
         self.tabs.iter().find(|tab| tab.id == id)
-    }
-
-    pub fn active_tab_mut(&mut self) -> Option<&mut Tab> {
-        let id = self.active?;
-        self.tabs.iter_mut().find(|tab| tab.id == id)
     }
 
     pub fn tab(&self, id: TabId) -> Option<&Tab> {
