@@ -774,7 +774,7 @@ impl BrowserWindow {
         chooser.show();
     }
 
-    fn import_bookmarks_from_path(&self, path: &Path) {
+    fn import_bookmarks_from_path(self: &Rc<Self>, path: &Path) {
         let Ok(contents) = fs::read_to_string(path) else {
             self.ui.status.set_text("Could not read the bookmark export");
             return;
