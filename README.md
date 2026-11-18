@@ -1,109 +1,94 @@
-# Sable Browser — Firefox UI fork for Linux
+# Sable Browser for Linux
 
-Sable is a **Wayland-first Firefox fork overlay** for CachyOS and Hyprland. It keeps Firefox/Gecko as the browser engine and replaces its browser chrome with a deliberately quiet, side-tab-first interface modeled on the layout, spacing, and visual system of [Search](https://github.com/driceroland/Search).
+Sable is a native, Wayland-first Linux browser rebuilt from the public [Search](https://github.com/driceroland/Search) design and behavior specification. It is **not** a Firefox theme, Firefox fork, Electron shell, or browser-profile hack.
 
-It is not a theme extension and it does not use Electron. The overlay is applied to a pinned Firefox source checkout at build time, so the final browser has the chrome stylesheet and defaults compiled into the application.
+- **Rust** application and state model
+- **GTK4** custom browser chrome for CachyOS, Omarchy, and Hyprland
+- **WebKitGTK 6** for isolated web-page rendering
+- local session, bookmarks, and history under the XDG data directory
+- Search-derived side tabs, top tabs, carded page frame, omnibox, light/dark palette, and keyboard-first controls
 
-> **Status: foundation / visual-chrome implementation.** The Firefox engine is not vendored in this repository. `scripts/bootstrap_firefox.sh` obtains the pinned upstream source and `scripts/apply_overlay.py` applies the maintained, small patch surface. The current implementation establishes the exact Search-derived design tokens, side/top-tab layouts, page-card treatment, omnibox, panels, menus, private state, focus states, and reduced-motion rules. Pixel parity still requires screenshot comparison on a real Hyprland desktop for every state and screen scale; see [`docs/VISUAL_PARITY.md`](docs/VISUAL_PARITY.md).
+> Status: native browser foundation. The first runnable milestone is a real GTK/WebKit browser window with live tabs, navigation, persistent session/history/bookmarks, side/top layouts, and an isolated visual identity. Features such as private data stores, downloads UI, reader mode, content blocking, element hiding, password storage, split view, import, and extension support are intentionally not claimed until they are implemented and tested.
 
-## Why a Firefox fork
+## Install and run on Omarchy / CachyOS
 
-Firefox gives Sable a maintained browser engine, site isolation, private browsing, downloads, PDF handling, DevTools, WebAuthn, add-ons, native Wayland support, and a large security-update stream. Rebuilding those as a small WebKit or Electron application would either cut important features or recreate a browser engine project.
+This no longer needs Firefox, Python, Mach, `uv`, or a source checkout of Gecko.
 
-The project changes Firefox's **browser chrome**, not Gecko's security or networking internals. That makes regular rebases and security updates achievable.
+```bash
+git clone --branch arena/4e282143-search-browser-linux --single-branch \
+  https://github.com/koushikkkkkkkkkk/search-browser-linux.git
+cd search-browser-linux
 
-## Design goals
+# Installs the native compiler and WebKit/GTK development libraries.
+./scripts/install-arch-deps.sh
 
-- Search-inspired UI with a 232 px tab rail by default, a 52 px top strip option, 8 px page card gap, and 10 px page radius.
-- No telemetry or recommendation clutter enabled by default.
-- Firefox's native vertical tabs and process model rather than a fragile extension-based tab implementation.
-- First-class Wayland/Hyprland behavior, system dark mode, fractional scaling, keyboard navigation, and accessible focus indicators.
-- Native Arch/CachyOS package distribution. Security updates come from rebuilt Firefox source packages, not an in-app updater.
+# Builds and launches the native browser.
+./scripts/run.sh
+```
 
-## Repository layout
+The first Cargo build downloads Rust crates and can take several minutes. Later runs are incremental. For an optimized binary:
+
+```bash
+cargo run --release
+```
+
+## What opens
+
+Sable starts as its own application with a blank page. Type an address in the central field, or type words to search DuckDuckGo. The first normal tab is persisted automatically; session, bookmarks, and history live only in:
 
 ```text
-assets/                 Sable application artwork (not Search or Firefox artwork)
-config/                 pinned Gecko source and distribution identity
-overlay/                files copied into Gecko by the overlay tool
-  browser/themes/...    compiled browser-chrome stylesheet
-  browser/app/...       default privacy and layout preferences
-  browser/branding/...  provisional Sable branding
-scripts/                reproducible checkout, apply, validate, and build tools
-packaging/arch/         Arch/CachyOS package definition
-docs/                   architecture and visual-parity contract
-tests/                  overlay integrity tests; no Firefox build required
+$XDG_DATA_HOME/sable/
+# normally: ~/.local/share/sable/
 ```
 
-## Try the visual design now — no build, no venv
+No normal Firefox profile, Firefox data, or Firefox executable is used.
 
-The fastest way to evaluate the browser chrome on Omarchy is an isolated **stock Firefox preview**. It copies Sable's chrome stylesheet into a throw-away Firefox profile under `~/.local/share/sable-preview/`; it never reads or changes a normal Firefox profile.
+## Controls available now
+
+| Control | Action |
+|---|---|
+| `+` | New tab |
+| `⇆` | Move the native tab rail between the side and top |
+| `←` / `→` / `↻` | Back / forward / reload |
+| `☆` | Add or remove the current page from bookmarks |
+| `☷` | Open history and bookmarks |
+| Address field + Enter | Navigate or search |
+
+## Dependencies
+
+`install-arch-deps.sh` installs these Arch packages:
+
+- `base-devel`, `pkgconf`, `rust`, `cargo`
+- `gtk4`, `webkitgtk-6.0`
+- `glib2`, `libsoup3`, `desktop-file-utils`
+
+If Pacman reports a mirror 404, repair the Omarchy mirror first; that is a system-package mirror issue, not a Sable build issue.
+
+## Development commands
 
 ```bash
-./scripts/try_sable.sh
+# Format and run Rust unit tests.
+./scripts/check.sh
+
+# Run without the helper script.
+cargo run
+
+# Remove all local Sable browsing data.
+rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/sable"
 ```
 
-Close that Firefox window when done. Repeat the command after any CSS change. Remove the preview and all of its browsing data with:
+## Architecture
 
-```bash
-./scripts/try_sable.sh reset
+```text
+src/main.rs       GTK application lifecycle
+src/window.rs     browser chrome, tabs, WebKit views, navigation, panels
+src/model.rs      tab/session/bookmark/history domain state
+src/storage.rs    XDG-local JSON persistence with atomic replacement
+src/theme.rs      Search-derived geometry and light/dark visual tokens
 ```
 
-This is a visual preview, not a Sable-branded Firefox build: Firefox continues to supply its own binary and feature implementation. It is the recommended first step for checking the side rail, page card, omnibox, light/dark palette, menus, and Hyprland scaling.
+The original Search project is an important design and behavior reference. Sable does not reuse the `Search` name or icon; those are reserved by Office Commun in the upstream project.
 
-## Build the Firefox fork on CachyOS
+## License
 
-A Firefox build is large. Expect tens of gigabytes of free storage, a current Rust/clang toolchain, and the dependencies from Arch's `firefox` package recipe. Build in a native Linux environment rather than in a constrained container.
-
-```bash
-# 1. Fetch exactly the revision in config/gecko.lock and apply this overlay.
-./scripts/bootstrap_firefox.sh
-
-# 2. Create the isolated Python 3.12 interpreter Mach needs. This uses an
-#    already-installed python3.12 if available; uv is only a fallback.
-./scripts/setup_mach_python.sh
-
-# 3. Install Firefox's native build dependencies. Do this only after Pacman's
-#    mirrors are healthy; the explicit choice avoids Mach's interactive picker.
-.venv-mach/bin/python .work/gecko/mach bootstrap --application-choice browser
-
-# 4. Verify the patch anchors before spending time on a build.
-python3 scripts/apply_overlay.py --gecko .work/gecko --check
-
-# 5. Build and package a local developer artifact.
-./scripts/build_firefox.sh .work/gecko
-```
-
-`bootstrap_firefox.sh` intentionally does **not** invoke Firefox's interactive dependency bootstrapper and does not install packages. `setup_mach_python.sh` creates a Python 3.12 venv solely for Mach; it does not replace or downgrade Omarchy's system Python. If Pacman reports a mirror 404, repair or refresh the mirror configuration before running Mach's package bootstrap.
-
-For an Arch package, review and run from `packaging/arch/`:
-
-```bash
-makepkg -si
-```
-
-The package recipe is intentionally a maintainer starting point, not a claim that a local Firefox build is reproducible across every CachyOS snapshot without reviewing current Firefox build dependencies.
-
-## Update policy
-
-`config/gecko.lock` pins the Firefox revision whose files the overlay was verified against. To update:
-
-1. Change the revision deliberately.
-2. Bootstrap a fresh source tree.
-3. Run `python3 scripts/apply_overlay.py --gecko … --check`.
-4. Reconcile any failed patch anchor with the new Firefox chrome structure.
-5. Run `python3 tests/test_overlay.py`, build, and execute the visual regression checklist.
-6. Publish only after browser security and visual tests pass.
-
-Do not leave a fork on an old Firefox revision merely to preserve styling. Browser security updates are part of the product.
-
-## Branding and licenses
-
-- Firefox source is subject to the Mozilla Public License 2.0. Files that the overlay injects into Firefox chrome are licensed under MPL-2.0; see [`LICENSE`](LICENSE).
-- Sable is a **provisional development name**. Perform trademark clearance and replace it before public distribution if necessary.
-- The Search repository is MIT licensed, but its README reserves the `Search` name and icon for Office Commun. This project does not ship either of those marks or icons.
-- A Firefox derivative must not use Firefox/Mozilla trademarks or official Firefox branding. The overlay creates separate development branding and an application identifier.
-
-## What is intentionally not changed
-
-This is not a Gecko rewrite. Firefox continues to own the web engine, sandboxing, extension API implementation, password storage implementation, and security updates. Sable focuses on the browser surface, defaults, performance policy, and Linux desktop integration.
+Sable source is MIT licensed. See [LICENSE](LICENSE). Search remains separately licensed by its authors; see [ATTRIBUTION.md](ATTRIBUTION.md).

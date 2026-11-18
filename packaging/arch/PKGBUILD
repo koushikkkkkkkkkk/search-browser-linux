@@ -1,79 +1,27 @@
-# Maintainer template for a local CachyOS/Arch Sable package.
-# Review Firefox's current Arch PKGBUILD on every Gecko update: its dependency
-# list and build flags change more often than this UI overlay.
-
+# Maintainer template for local CachyOS/Omarchy builds.
 pkgname=sable-browser
 pkgver=0.1.0
 pkgrel=1
-pkgdesc='A quiet, Search-inspired Firefox fork for Wayland Linux'
-arch=('x86_64')
+pkgdesc='A quiet, keyboard-first WebKit browser for Wayland Linux'
+arch=('x86_64' 'aarch64')
 url='https://github.com/koushikkkkkkkkkk/search-browser-linux'
-license=('MPL-2.0')
-depends=('gtk3' 'nss' 'nspr' 'dbus-glib' 'libxt' 'mime-types' 'xdg-utils')
-makedepends=('base-devel' 'clang' 'llvm' 'lld' 'nodejs' 'python' 'rust' 'cbindgen' 'nasm' 'zip' 'unzip')
-options=('!lto')
+license=('MIT')
+depends=('gtk4' 'webkitgtk-6.0')
+makedepends=('cargo' 'rust' 'pkgconf')
+source=()
+sha256sums=()
 
-_gecko_repo='https://github.com/mozilla/gecko-dev.git'
-_gecko_commit='5836a062726f715fda621338a17b51aff30d0a8c'
-# This is deliberately a local overlay template. Build it from a checked-out
-# Sable repository so scripts, branding, and the pinned lock stay together.
-_sable_root="${SABLE_OVERLAY_ROOT:-${startdir}/../..}"
-
-prepare() {
-  [[ -f "${_sable_root}/scripts/apply_overlay.py" ]] || {
-    echo "Set SABLE_OVERLAY_ROOT to the Sable checkout root." >&2
-    return 1
-  }
-
-  rm -rf "${srcdir}/gecko"
-  git clone --no-checkout "${_gecko_repo}" "${srcdir}/gecko"
-  git -C "${srcdir}/gecko" fetch --depth=1 origin "${_gecko_commit}"
-  git -C "${srcdir}/gecko" checkout --detach FETCH_HEAD
-  python "${_sable_root}/scripts/apply_overlay.py" --gecko "${srcdir}/gecko"
-
-  cat > "${srcdir}/gecko/.mozconfig" <<'EOF'
-mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-sable
-ac_add_options --enable-application=browser
-ac_add_options --with-branding=browser/branding/sable
-ac_add_options --with-app-basename=Sable
-export MOZ_APP_VENDOR="Sable Browser Contributors"
-export MOZ_APP_ID="{b026695c-38c6-4b9a-8b0c-6304da98ed58}"
-export MOZ_APP_REMOTINGNAME="sable-browser"
-EOF
-}
-
+# Build this PKGBUILD from the checkout root. Cargo downloads the pinned crate
+# graph on the first package build, then uses its normal local cache.
 build() {
-  cd "${srcdir}/gecko"
-  # Gecko at the pinned revision is not compatible with Python 3.14 Mach.
-  # Export MACH_PYTHON to an isolated Python 3.12 executable in a build chroot.
-  local mach_python="${MACH_PYTHON:-python3.12}"
-  command -v "${mach_python}" >/dev/null || {
-    echo "Python 3.12 is required; set MACH_PYTHON to its executable." >&2
-    return 1
-  }
-  "${mach_python}" ./mach build
-  "${mach_python}" ./mach package
+  cd "$startdir/../.."
+  cargo build --release
 }
 
 package() {
-  cd "${srcdir}/gecko"
-
-  # Firefox's package layout changes over time. Keep the program self-contained
-  # under /usr/lib/sable so its Firefox-named build binary cannot collide with a
-  # system Firefox executable. Verify the archive has exactly one top-level
-  # directory whenever Gecko is updated.
-  local archive
-  archive="$(find obj-sable/dist -maxdepth 1 -type f -name '*.tar.xz' -print -quit)"
-  [[ -n "${archive}" ]] || { echo 'No Firefox tarball produced.' >&2; return 1; }
-  install -dm755 "${pkgdir}/usr/lib/sable"
-  bsdtar -xf "${archive}" -C "${pkgdir}/usr/lib/sable" --strip-components 1
-  install -dm755 "${pkgdir}/usr/bin"
-  ln -s ../lib/sable/firefox "${pkgdir}/usr/bin/sable"
-
-  install -Dm644 "${_sable_root}/assets/sable.svg" \
-    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/sable.svg"
-  install -Dm644 "${_sable_root}/packaging/arch/sable.desktop" \
-    "${pkgdir}/usr/share/applications/sable.desktop"
+  cd "$startdir/../.."
+  install -Dm755 target/release/sable-browser "$pkgdir/usr/bin/sable-browser"
+  install -Dm644 resources/io.github.koushikkkkkkkkkk.sable.desktop \
+    "$pkgdir/usr/share/applications/io.github.koushikkkkkkkkkk.sable.desktop"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
-
-sha256sums=()

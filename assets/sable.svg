@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
-  <title>Sable development icon</title>
-  <rect width="256" height="256" rx="60" fill="#171717"/>
-  <path d="M68 77c0-19 15-34 34-34h52c19 0 34 15 34 34v12h-20V78c0-8-6-14-14-14h-52c-8 0-14 6-14 14v100c0 8 6 14 14 14h52c8 0 14-6 14-14v-11h20v12c0 19-15 34-34 34h-52c-19 0-34-15-34-34V77Z" fill="#fff"/>
-  <path d="M101 105h78c10 0 18 8 18 18v10c0 10-8 18-18 18h-54c-3 0-5 2-5 5v12c0 3 2 5 5 5h72v20h-72c-14 0-25-11-25-25v-12c0-14 11-25 25-25h54c3 0 5-2 5-5v-10c0-3-2-5-5-5h-78v-20Z" fill="#d4d4d4"/>
-</svg>

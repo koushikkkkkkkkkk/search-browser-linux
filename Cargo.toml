@@ -1,0 +1,22 @@
+[package]
+name = "sable-browser"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+description = "A quiet, keyboard-first WebKit browser for Wayland Linux"
+license = "MIT"
+repository = "https://github.com/koushikkkkkkkkkk/search-browser-linux"
+keywords = ["browser", "webkit", "gtk", "wayland", "linux"]
+categories = ["gui", "web-programming"]
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.10" }
+glib = "0.21"
+webkit6 = "0.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = "symbols"
