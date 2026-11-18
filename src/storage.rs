@@ -54,6 +54,12 @@ impl Store {
         self.write("preferences.json", preferences);
     }
 
+    pub fn extensions_directory(&self) -> PathBuf {
+        let directory = self.root.join("extensions");
+        let _ = fs::create_dir_all(&directory);
+        directory
+    }
+
     fn read<T: DeserializeOwned + Default>(&self, name: &str) -> Option<T> {
         let data = fs::read(self.root.join(name)).ok()?;
         serde_json::from_slice(&data).ok()

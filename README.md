@@ -7,9 +7,9 @@ Sable is a native, Wayland-first Linux browser rebuilt from the public [Search](
 - **WebKitGTK 6** for isolated web-page rendering
 - local session, bookmarks, history, and preferences under the XDG data directory
 - Search-derived side tabs, top tabs, carded page frame, omnibox, light/dark palette, and keyboard-first controls
-- ephemeral private tabs, WebKit-backed downloads, reader view, split panes, permission defaults, content hiding, credential-storage control, and Netscape/Chrome/Firefox bookmark import
+- ephemeral private tabs, WebKit-backed downloads, reader view, split panes, permission defaults, content hiding, credential-storage control, local CSS/JavaScript content extensions, and Netscape/Chrome/Firefox bookmark import
 
-> Status: native browser implementation in active development. Sable now compiles in CI and includes live tabs, navigation, persistent normal-session data, private WebKit sessions, side/top layouts, downloads, settings, reader view, split panes, and import. A full network rule-list blocker, a dedicated password-management UI, and user-installable extensions remain future work; they are not represented as complete.
+> Status: native browser implementation in active development. Sable now compiles in CI and includes live tabs, navigation, persistent normal-session data, private WebKit sessions, side/top layouts, downloads, settings, reader view, split panes, import, and local content extensions. A full network rule-list blocker and a dedicated password-management UI remain future work; they are not represented as complete.
 
 ## Install and run on Omarchy / CachyOS
 
@@ -44,6 +44,17 @@ $XDG_DATA_HOME/sable/
 
 No normal Firefox profile, Firefox data, or Firefox executable is used. Private tabs use an ephemeral `WebKitNetworkSession`; their tabs are excluded from session restore and history, cannot create persistent bookmarks, and do not use persistent credential storage. Downloads are saved to the configured directory and surfaced in the Library for the current process.
 
+### Local content extensions
+
+Sable loads local `.css` and `.js` files from:
+
+```text
+$XDG_DATA_HOME/sable/extensions/
+# normally: ~/.local/share/sable/extensions/
+```
+
+CSS files are installed as WebKit user styles and JavaScript files run at document start in all frames. Enable or disable them in **Settings**; reload an existing page after changing the files or preference. These extensions are intentionally simple, local, and unrestricted: only place code you trust in this directory.
+
 ## Controls available now
 
 | Control | Action |
@@ -59,7 +70,7 @@ No normal Firefox profile, Firefox data, or Firefox executable is used. Private 
 | `☆` | Add or remove the current normal page from bookmarks |
 | `⇩` | Open the in-session download list |
 | `☷` or `Ctrl+Shift+H` | Open history, bookmarks, downloads, and bookmark import |
-| `⚙` | Configure search, privacy defaults, credentials, and download location |
+| `⚙` | Configure search, privacy defaults, credentials, extensions, and download location |
 | Address field + Enter | Navigate or search |
 
 ## Dependencies

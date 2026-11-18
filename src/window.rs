@@ -17,7 +17,7 @@ use std::rc::{Rc, Weak};
 use webkit6::prelude::*;
 use webkit6::{
     LoadEvent, NetworkSession, Settings, UserContentInjectedFrames, UserContentManager,
-    UserStyleLevel, UserStyleSheet, WebView,
+    UserScript, UserScriptInjectionTime, UserStyleLevel, UserStyleSheet, WebView,
 };
 
 const BLANK_PAGE: &str = "about:blank";
@@ -42,6 +42,7 @@ pub struct BrowserWindow {
     state: RefCell<BrowserState>,
     normal_session: NetworkSession,
     private_session: NetworkSession,
+    extensions_directory: PathBuf,
     ui: Ui,
 }
 
@@ -51,6 +52,7 @@ impl BrowserWindow {
         let bookmarks = store.load_bookmarks();
         let history = store.load_history();
         let preferences = store.load_preferences();
+        let extensions_directory = store.extensions_directory();
         let layout = saved.layout.clone();
         let normal_session =
             NetworkSession::default().expect("WebKit did not provide a network session");
@@ -219,6 +221,7 @@ impl BrowserWindow {
             state: RefCell::new(BrowserState::new(bookmarks, history, layout, preferences)),
             normal_session: normal_session.clone(),
             private_session: private_session.clone(),
+            extensions_directory,
             ui,
         });
 
@@ -554,7 +557,7 @@ impl BrowserWindow {
     fn build_web_view(&self, private: bool) -> WebView {
         let preferences = self.state.borrow().preferences.clone();
         let content_manager = UserContentManager::new();
-        configure_content_blocking(&content_manager, preferences.content_blocking);
+        configure_user_content(&content_manager, &preferences, &self.extensions_directory);
         let settings = web_settings(&preferences);
         let session = if private {
             &self.private_session
@@ -915,10 +918,13 @@ impl BrowserWindow {
         permissions.set_active(preferences.allow_permission_requests);
         let credentials = CheckButton::with_label("Let WebKit remember website credentials");
         credentials.set_active(preferences.persistent_credentials);
+        let extensions = CheckButton::with_label("Enable local Sable content extensions");
+        extensions.set_active(preferences.extensions_enabled);
         content.append(&javascript);
         content.append(&content_blocking);
         content.append(&permissions);
         content.append(&credentials);
+        content.append(&extensions);
 
         let weak = Rc::downgrade(self);
         dialog.connect_response(move |dialog, response| {
@@ -937,6 +943,7 @@ impl BrowserWindow {
                     next.content_blocking = content_blocking.is_active();
                     next.allow_permission_requests = permissions.is_active();
                     next.persistent_credentials = credentials.is_active();
+                    next.extensions_enabled = extensions.is_active();
                     browser.apply_preferences(next);
                 }
             }
@@ -966,7 +973,7 @@ impl BrowserWindow {
                 configure_web_settings(&settings, &preferences);
             }
             if let Some(manager) = view.user_content_manager() {
-                configure_content_blocking(&manager, preferences.content_blocking);
+                configure_user_content(&manager, &preferences, &self.extensions_directory);
             }
         }
         self.persist();
@@ -1399,9 +1406,14 @@ fn configure_web_settings(settings: &Settings, preferences: &Preferences) {
     settings.set_enable_media(true);
 }
 
-fn configure_content_blocking(manager: &UserContentManager, enabled: bool) {
+fn configure_user_content(
+    manager: &UserContentManager,
+    preferences: &Preferences,
+    extensions_directory: &Path,
+) {
     manager.remove_all_style_sheets();
-    if enabled {
+    manager.remove_all_scripts();
+    if preferences.content_blocking {
         let stylesheet = UserStyleSheet::new(
             ".ad, .ads, .advertisement, .advert, [id*='advert'], [class*='advert'], \
              [id*='sponsor'], [class*='sponsor'], iframe[src*='doubleclick'], \
@@ -1412,6 +1424,50 @@ fn configure_content_blocking(manager: &UserContentManager, enabled: bool) {
             &[],
         );
         manager.add_style_sheet(&stylesheet);
+    }
+    if !preferences.extensions_enabled {
+        return;
+    }
+
+    let mut extension_files = fs::read_dir(extensions_directory)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    extension_files.sort();
+    for path in extension_files {
+        let Some(extension) = path.extension().and_then(|extension| extension.to_str()) else {
+            continue;
+        };
+        let Ok(source) = fs::read_to_string(&path) else {
+            continue;
+        };
+        match extension {
+            "css" => {
+                let stylesheet = UserStyleSheet::new(
+                    &source,
+                    UserContentInjectedFrames::AllFrames,
+                    UserStyleLevel::User,
+                    &[],
+                    &[],
+                );
+                manager.add_style_sheet(&stylesheet);
+            }
+            "js" => {
+                let script = UserScript::new(
+                    &source,
+                    UserContentInjectedFrames::AllFrames,
+                    UserScriptInjectionTime::Start,
+                    &[],
+                    &[],
+                );
+                manager.add_script(&script);
+            }
+            _ => {}
+        }
     }
 }
 
