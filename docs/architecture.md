@@ -4,8 +4,8 @@ Sable’s browser chrome and its web-page renderer are deliberately separate con
 
 ```text
 +-------------------- GTK4 application window ----------------------+
-|  trusted local WebKitGTK chrome  |  native WebKitGTK page stack   |
-|  ui/chrome.html                  |  one direct view per tab       |
+|  trusted local WebKitGTK chrome  |  native direct page host       |
+|  ui/chrome.html                  |  one attached view at a time   |
 |  CSS tab rail + address field    |  untrusted website documents   |
 +----------------------+-----------+-------------------------------+
                        | typed JSON bridge
@@ -42,7 +42,7 @@ This differs from an X11-only direct child-webview design, and also from off-scr
 
 ## Visual-control boundary
 
-HTML/CSS controls the Sable interface: spacing, rail width, selected tabs, icon state, typography, shadows, and dark palette. GTK controls only opaque host surfaces and the page card. A website is never painted into the chrome DOM, so this does not make pages visually identical across WebKit ports; it gives the app’s own UI a predictable and inspectable CSS system.
+HTML/CSS controls the Sable interface: spacing, rail width, selected tabs, icon state, typography, shadows, and dark palette. GTK controls only opaque host surfaces; the active WebKit page is attached directly to the entire remaining pane without an intermediate GTK card or stack. A website is never painted into the chrome DOM, so this does not make pages visually identical across WebKit ports; it gives the app’s own UI a predictable and inspectable CSS system.
 
 ## Explicit non-goals for this reset
 

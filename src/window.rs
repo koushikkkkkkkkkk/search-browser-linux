@@ -2,9 +2,7 @@ use crate::bridge::{self, ChromeAction, ChromeState, ChromeTab, TabId};
 use crate::session::{SavedSession, SavedTab, Store};
 use gtk::gio;
 use gtk::prelude::*;
-use gtk::{
-    gdk, Application, ApplicationWindow, Box as GtkBox, Orientation, Stack, StackTransitionType,
-};
+use gtk::{gdk, Application, ApplicationWindow, Box as GtkBox, Orientation};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use webkit6::prelude::*;
@@ -53,7 +51,7 @@ const NEW_TAB_DOCUMENT: &str = r#"<!doctype html>
 struct Ui {
     window: ApplicationWindow,
     chrome: WebView,
-    page_stack: Stack,
+    page_host: GtkBox,
 }
 
 struct BrowserTab {
@@ -137,6 +135,10 @@ pub struct BrowserWindow {
     private_session: NetworkSession,
     state: RefCell<BrowserState>,
     chrome_ready: Cell<bool>,
+    /// Exactly one page stage is parented into the direct GTK page host. The
+    /// inactive stages retain their WebKit view but are detached rather than
+    /// composited inside a GtkStack.
+    attached_tab: Cell<Option<TabId>>,
     ui: Ui,
 }
 
@@ -176,27 +178,19 @@ impl BrowserWindow {
         chrome_shell.set_vexpand(true);
         chrome_shell.append(&chrome);
 
-        let page_well = GtkBox::new(Orientation::Vertical, 0);
-        page_well.set_widget_name("sable-page-well");
-        page_well.set_hexpand(true);
-        page_well.set_vexpand(true);
-
-        let page_frame = GtkBox::new(Orientation::Vertical, 0);
-        page_frame.set_widget_name("sable-page-frame");
-        page_frame.set_hexpand(true);
-        page_frame.set_vexpand(true);
-
-        let page_stack = Stack::new();
-        page_stack.set_widget_name("sable-page-stack");
-        page_stack.set_hexpand(true);
-        page_stack.set_vexpand(true);
-        page_stack.set_transition_type(StackTransitionType::Crossfade);
-        page_stack.set_transition_duration(100);
-        page_frame.append(&page_stack);
-        page_well.append(&page_frame);
+        // A direct, one-child page host is intentional. The target compositor
+        // showed GtkStack/WebKit allocations that covered only a corner of the
+        // right pane, leaving the rest of the toplevel transparent. Keeping
+        // the active native WebKit widget as the host's only child gives it the
+        // entire remaining allocation and leaves no intermediate compositing
+        // surface between the page and the window.
+        let page_host = GtkBox::new(Orientation::Vertical, 0);
+        page_host.set_widget_name("sable-page-host");
+        page_host.set_hexpand(true);
+        page_host.set_vexpand(true);
 
         host.append(&chrome_shell);
-        host.append(&page_well);
+        host.append(&page_host);
         window.set_child(Some(&host));
 
         let browser = Rc::new(Self {
@@ -205,10 +199,11 @@ impl BrowserWindow {
             private_session,
             state: RefCell::new(BrowserState::new()),
             chrome_ready: Cell::new(false),
+            attached_tab: Cell::new(None),
             ui: Ui {
                 window,
                 chrome,
-                page_stack,
+                page_host,
             },
         });
 
@@ -362,7 +357,6 @@ impl BrowserWindow {
         stage.set_widget_name("sable-page-stage");
         stage.set_hexpand(true);
         stage.set_vexpand(true);
-        self.ui.page_stack.add_named(&stage, Some(&id.to_string()));
 
         self.state.borrow_mut().tabs.push(BrowserTab {
             id,
@@ -387,10 +381,39 @@ impl BrowserWindow {
             return;
         }
         self.state.borrow_mut().active = Some(id);
-        let _ = self.hydrate_tab(id);
-        self.ui.page_stack.set_visible_child_name(&id.to_string());
+        if self.hydrate_tab(id).is_none() {
+            return;
+        }
+        self.attach_tab(id);
         self.persist();
         self.sync_chrome_state();
+    }
+
+    fn attach_tab(&self, id: TabId) {
+        let previous = self.attached_tab.replace(Some(id));
+        if previous == Some(id) {
+            return;
+        }
+
+        if let Some(previous) = previous {
+            let stage = self
+                .state
+                .borrow()
+                .tab(previous)
+                .map(|tab| tab.stage.clone());
+            if let Some(stage) = stage {
+                self.ui.page_host.remove(&stage);
+            }
+        }
+
+        let stage = self
+            .state
+            .borrow()
+            .tab(id)
+            .map(|tab| tab.stage.clone());
+        if let Some(stage) = stage {
+            self.ui.page_host.append(&stage);
+        }
     }
 
     fn hydrate_tab(self: &Rc<Self>, id: TabId) -> Option<WebView> {
@@ -582,7 +605,10 @@ impl BrowserWindow {
                 state.tabs.is_empty(),
             )
         };
-        self.ui.page_stack.remove(&stage);
+        if self.attached_tab.get() == Some(id) {
+            self.ui.page_host.remove(&stage);
+            self.attached_tab.set(None);
+        }
 
         if empty_after {
             self.add_tab("New Tab", NEW_TAB_URI, false, None, true);

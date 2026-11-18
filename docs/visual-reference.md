@@ -24,14 +24,13 @@ The reference may be the upstream Search public screenshot, but it is not commit
 | Brand/control tile | 30 px |
 | Address field height / radius | 39 px / 11 px |
 | Tab row minimum height / radius | 34 px / 9 px |
-| Page well gap | 8 px |
-| Page frame radius | 12 px |
-| Page-frame border | 10% black (light) |
-| Host shadow | `0 1px 8px rgba(0, 0, 0, .08)` |
+| Native page host | Fills all remaining window width and height |
+| Intermediate GTK card/stack | None — removed to prevent partial allocation |
+| Page-view background | Opaque white before first page paint |
 
 ## Review checklist
 
-- Chrome is fully painted: no desktop, wallpaper, or unrelated window content is visible through its rail, page well, or card during load.
+- Chrome and the entire page host are fully painted: no desktop, wallpaper, or unrelated window content is visible through either pane during load.
 - Tab titles truncate rather than expanding the rail.
 - Selected tab is a muted, low-contrast pill; hover is quieter than selected state.
 - The address field remains the primary browser command surface.

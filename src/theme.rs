@@ -1,8 +1,9 @@
 use gtk::gdk;
 
-// GTK owns only the two WebKit hosts and the opaque page well. Browser chrome
-// lives in ui/chrome.html so its geometry is CSS-controlled rather than being
-// approximated by platform widget themes.
+// GTK owns only the two WebKit hosts. Browser chrome lives in ui/chrome.html
+// so its geometry is CSS-controlled rather than being approximated by platform
+// widget themes. The direct page host intentionally has no card/well wrapper:
+// the active WebKit view must own the complete right-pane allocation.
 pub const CSS: &str = r#"
 window,
 #sable-root,
@@ -27,27 +28,11 @@ window,
   background: #f7f7f7;
 }
 
-/* Do not leave an unpainted GTK layer between WebKit and the compositor. This
- * is intentionally opaque on Wayland, including while a page first draws. */
-#sable-page-well,
-#sable-page-frame,
-#sable-page-stack,
-#sable-page-stage {
-  background: #eff0f1;
-}
-
-#sable-page-well {
-  padding: 8px;
-}
-
-#sable-page-frame {
-  background: #ffffff;
-  border: 1px solid rgba(24, 25, 27, 0.10);
-  border-radius: 12px;
-  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.08);
-}
-
-#sable-page-stack,
+/* Keep every GTK layer on the direct page path opaque. In particular, do not
+ * put a GtkStack or transparent card between WebKit and the toplevel: target
+ * Hyprland showed that combination as a partial WebKit allocation over the
+ * desktop. */
+#sable-page-host,
 #sable-page-stage,
 #sable-page-view {
   background: #ffffff;
@@ -56,10 +41,7 @@ window,
 @media (prefers-color-scheme: dark) {
   window,
   #sable-root,
-  #sable-browser-host,
-  #sable-page-well,
-  #sable-page-stack,
-  #sable-page-stage {
+  #sable-browser-host {
     background: #151618;
     color: #f0f1f2;
   }
@@ -70,10 +52,10 @@ window,
     border-color: #303135;
   }
 
-  #sable-page-frame,
+  #sable-page-host,
+  #sable-page-stage,
   #sable-page-view {
     background: #ffffff;
-    border-color: #303135;
   }
 }
 "#;
@@ -96,13 +78,13 @@ mod tests {
     use super::CSS;
 
     #[test]
-    fn host_layers_are_explicitly_opaque() {
+    fn direct_host_layers_are_explicitly_opaque() {
         for selector in [
             "#sable-browser-host",
             "#sable-chrome-shell",
-            "#sable-page-well",
-            "#sable-page-frame",
-            "#sable-page-stack",
+            "#sable-page-host",
+            "#sable-page-stage",
+            "#sable-page-view",
         ] {
             assert!(
                 CSS.contains(selector),
