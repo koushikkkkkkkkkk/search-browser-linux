@@ -21,13 +21,17 @@ if [[ -z "$app_name" || -z "$remoting_name" || -z "$app_id" ]]; then
   exit 2
 fi
 
+if [[ ! -x "$mach_python" && -z "${MACH_PYTHON:-}" ]]; then
+  echo "Creating the isolated Python 3.12 interpreter Mach needs..."
+  "$root/scripts/setup_mach_python.sh"
+fi
+
 if [[ ! -x "$mach_python" ]]; then
   cat >&2 <<EOF
 Firefox Mach must run under Python 3.12; the selected interpreter does not exist:
   $mach_python
 
-On Omarchy/Arch, create the isolated interpreter first:
-  sudo pacman -S --needed uv
+Run:
   $root/scripts/setup_mach_python.sh
 
 Or point MACH_PYTHON at an existing Python 3.12 executable.

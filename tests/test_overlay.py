@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import importlib.util
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -77,8 +79,43 @@ class OverlayTests(unittest.TestCase):
         setup = (ROOT / "scripts/setup_mach_python.sh").read_text(encoding="utf-8")
         self.assertIn('mach_python="${MACH_PYTHON:-$root/.venv-mach/bin/python}"', build)
         self.assertIn('"$mach_python" ./mach build', build)
+        self.assertIn("command -v python3.12", setup)
+        self.assertIn("python3.12 -m venv", setup)
         self.assertIn("uv python install 3.12", setup)
         self.assertIn("uv venv --python 3.12", setup)
+
+    def test_preview_uses_only_an_isolated_firefox_profile(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            profile = Path(temporary) / "preview-profile"
+            environment = os.environ | {
+                "SABLE_PREVIEW_PROFILE": str(profile),
+                "FIREFOX_BIN": "/bin/true",
+            }
+            launcher = ROOT / "scripts" / "try_sable.sh"
+
+            installed = subprocess.run(
+                [launcher, "install"], env=environment, text=True, capture_output=True, check=False
+            )
+            self.assertEqual(installed.returncode, 0, installed.stderr)
+            self.assertTrue((profile / ".sable-preview-profile").is_file())
+            self.assertTrue((profile / "chrome" / "sable.css").is_file())
+            self.assertIn("@import url(\"sable.css\")", (profile / "chrome" / "userChrome.css").read_text())
+            self.assertIn(
+                'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);',
+                (profile / "user.js").read_text(),
+            )
+
+            launched = subprocess.run(
+                [launcher, "run", "https://example.com"], env=environment, text=True, capture_output=True, check=False
+            )
+            self.assertEqual(launched.returncode, 0, launched.stderr)
+            self.assertIn("isolated Sable preview profile", launched.stdout)
+
+            removed = subprocess.run(
+                [launcher, "reset"], env=environment, text=True, capture_output=True, check=False
+            )
+            self.assertEqual(removed.returncode, 0, removed.stderr)
+            self.assertFalse(profile.exists())
 
 
 if __name__ == "__main__":

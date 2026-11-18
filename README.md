@@ -35,7 +35,23 @@ docs/                   architecture and visual-parity contract
 tests/                  overlay integrity tests; no Firefox build required
 ```
 
-## Build on CachyOS
+## Try the visual design now — no build, no venv
+
+The fastest way to evaluate the browser chrome on Omarchy is an isolated **stock Firefox preview**. It copies Sable's chrome stylesheet into a throw-away Firefox profile under `~/.local/share/sable-preview/`; it never reads or changes a normal Firefox profile.
+
+```bash
+./scripts/try_sable.sh
+```
+
+Close that Firefox window when done. Repeat the command after any CSS change. Remove the preview and all of its browsing data with:
+
+```bash
+./scripts/try_sable.sh reset
+```
+
+This is a visual preview, not a Sable-branded Firefox build: Firefox continues to supply its own binary and feature implementation. It is the recommended first step for checking the side rail, page card, omnibox, light/dark palette, menus, and Hyprland scaling.
+
+## Build the Firefox fork on CachyOS
 
 A Firefox build is large. Expect tens of gigabytes of free storage, a current Rust/clang toolchain, and the dependencies from Arch's `firefox` package recipe. Build in a native Linux environment rather than in a constrained container.
 
@@ -43,14 +59,13 @@ A Firefox build is large. Expect tens of gigabytes of free storage, a current Ru
 # 1. Fetch exactly the revision in config/gecko.lock and apply this overlay.
 ./scripts/bootstrap_firefox.sh
 
-# 2. Mach currently needs Python 3.12, not Omarchy's system Python 3.14.
-#    This installs an isolated 3.12 runtime; it never changes /usr/bin/python.
-sudo pacman -S --needed uv
+# 2. Create the isolated Python 3.12 interpreter Mach needs. This uses an
+#    already-installed python3.12 if available; uv is only a fallback.
 ./scripts/setup_mach_python.sh
 
-# 3. Install Firefox's native build dependencies in the Omarchy VM/container.
-#    Mach's own bootstrap knows the current Gecko revision.
-.venv-mach/bin/python .work/gecko/mach bootstrap
+# 3. Install Firefox's native build dependencies. Do this only after Pacman's
+#    mirrors are healthy; the explicit choice avoids Mach's interactive picker.
+.venv-mach/bin/python .work/gecko/mach bootstrap --application-choice browser
 
 # 4. Verify the patch anchors before spending time on a build.
 python3 scripts/apply_overlay.py --gecko .work/gecko --check
@@ -59,7 +74,7 @@ python3 scripts/apply_overlay.py --gecko .work/gecko --check
 ./scripts/build_firefox.sh .work/gecko
 ```
 
-`bootstrap_firefox.sh` intentionally does **not** invoke Firefox's interactive dependency bootstrapper and does not install packages. `setup_mach_python.sh` creates a Python 3.12 venv solely for Mach; it does not replace or downgrade Omarchy's system Python. Review Arch's Firefox packaging dependencies and install them with Pacman first.
+`bootstrap_firefox.sh` intentionally does **not** invoke Firefox's interactive dependency bootstrapper and does not install packages. `setup_mach_python.sh` creates a Python 3.12 venv solely for Mach; it does not replace or downgrade Omarchy's system Python. If Pacman reports a mirror 404, repair or refresh the mirror configuration before running Mach's package bootstrap.
 
 For an Arch package, review and run from `packaging/arch/`:
 
