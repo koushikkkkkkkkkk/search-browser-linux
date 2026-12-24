@@ -1,0 +1,27 @@
+# Maintainer template for local CachyOS/Omarchy builds.
+pkgname=sable-browser
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='A Linux WebKit browser with a local HTML/CSS chrome'
+arch=('x86_64' 'aarch64')
+url='https://github.com/koushikkkkkkkkkk/search-browser-linux'
+license=('MIT')
+depends=('gtk4' 'webkitgtk-6.0' 'gst-plugins-good')
+makedepends=('cargo' 'rust' 'pkgconf')
+source=()
+sha256sums=()
+
+# Build this PKGBUILD from the checkout root. Cargo downloads the pinned crate
+# graph on the first package build, then uses its normal local cache.
+build() {
+  cd "$startdir/../.."
+  cargo build --release
+}
+
+package() {
+  cd "$startdir/../.."
+  install -Dm755 target/release/sable-browser "$pkgdir/usr/bin/sable-browser"
+  install -Dm644 resources/io.github.koushikkkkkkkkkk.sable.desktop \
+    "$pkgdir/usr/share/applications/io.github.koushikkkkkkkkkk.sable.desktop"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

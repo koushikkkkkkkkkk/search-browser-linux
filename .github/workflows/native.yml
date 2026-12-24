@@ -1,0 +1,112 @@
+name: Native browser checks
+
+on:
+  push:
+    branches: [main, "arena/**"]
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK and WebKit development libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Compile the native application
+        id: cargo-check
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo check --all-targets 2>&1 | tee /tmp/sable-cargo-check.log
+      - name: Publish compiler failure on this pull request
+        if: steps.cargo-check.outcome == 'failure' && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const output = fs.readFileSync('/tmp/sable-cargo-check.log', 'utf8').slice(-60000);
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `Native Cargo check failed for ${context.sha}.\n\n\`\`\`text\n${output}\n\`\`\``
+            });
+      - name: Fail after compiler diagnostics are published
+        if: steps.cargo-check.outcome == 'failure'
+        run: exit 1
+      - name: Run model and URL tests
+        run: cargo test
+      - name: Run Clippy
+        id: clippy
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo clippy --all-targets -- -D warnings 2>&1 | tee /tmp/sable-clippy.log
+      - name: Publish Clippy failure on this pull request
+        if: steps.clippy.outcome == 'failure' && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const output = fs.readFileSync('/tmp/sable-clippy.log', 'utf8').slice(-60000);
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `Native Clippy check failed for ${context.sha}.\n\n\`\`\`text\n${output}\n\`\`\``
+            });
+      - name: Fail after Clippy diagnostics are published
+        if: steps.clippy.outcome == 'failure'
+        run: exit 1
+      - name: Check formatting
+        id: format
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo fmt --all -- --check 2>&1 | tee /tmp/sable-format.log
+      - name: Publish formatting failure on the matching pull request
+        if: steps.format.outcome == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const output = fs.readFileSync('/tmp/sable-format.log', 'utf8').slice(-60000);
+            let issueNumber = context.payload.pull_request?.number;
+            if (!issueNumber && context.ref.startsWith('refs/heads/')) {
+              const branch = context.ref.slice('refs/heads/'.length);
+              const { data: pulls } = await github.rest.pulls.list({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                head: `${context.repo.owner}:${branch}`,
+                state: 'open'
+              });
+              issueNumber = pulls[0]?.number;
+            }
+            if (issueNumber) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+                body: `Native formatting check failed for ${context.sha}.\n\n\`\`\`diff\n${output}\n\`\`\``
+              });
+            }
+      - name: Fail after formatting diagnostics are published
+        if: steps.format.outcome == 'failure'
+        run: exit 1

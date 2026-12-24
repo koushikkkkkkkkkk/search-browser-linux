@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sable</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --frame: #f7f7f7;
+    --ink: #1c1d20;
+    --muted: #777a80;
+    --hairline: #e0e1e3;
+    --hover: #ececed;
+    --selected: #e3e3e5;
+    --field: #ffffff;
+    --accent: #8d765f;
+    --private: #765e9d;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+  body {
+    background: var(--frame);
+    color: var(--ink);
+    font: 13px/1.35 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input { font: inherit; }
+  button { color: inherit; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .rail { display: flex; flex-direction: column; height: 100%; min-width: 0; padding: 12px 10px 10px; }
+  .masthead { display: flex; align-items: center; gap: 7px; height: 32px; margin-bottom: 10px; }
+  .brand {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: #e9e6e2;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    user-select: none;
+  }
+  .brand-copy { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; font-weight: 650; letter-spacing: .01em; }
+  .icon {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    cursor: default;
+  }
+  .icon:hover { background: var(--hover); color: var(--ink); }
+  .icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+
+  .address-form { position: relative; display: flex; align-items: center; height: 39px; margin-bottom: 12px; }
+  .search-mark { position: absolute; z-index: 1; left: 12px; color: var(--muted); font-size: 16px; line-height: 1; pointer-events: none; }
+  #address {
+    width: 100%;
+    height: 39px;
+    padding: 0 11px 0 33px;
+    border: 1px solid var(--hairline);
+    border-radius: 11px;
+    background: var(--field);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0,0,0,.025);
+  }
+  #address::placeholder { color: #97999e; }
+
+  .section-label { margin: 1px 8px 6px; color: var(--muted); font-size: 10px; font-weight: 760; letter-spacing: .08em; text-transform: uppercase; }
+  #tabs { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; }
+  #tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 34px;
+    margin: 1px 0;
+    padding: 0 7px 0 9px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted);
+    text-align: left;
+    cursor: default;
+  }
+  .tab:hover { background: var(--hover); color: var(--ink); }
+  .tab.active { background: var(--selected); color: var(--ink); }
+  .tab-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #babcc1; }
+  .tab.private .tab-dot { background: var(--private); }
+  .tab-label { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab-close { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: transparent; }
+  .tab:hover .tab-close, .tab.active .tab-close { color: var(--muted); }
+  .tab-close:hover { background: rgba(0,0,0,.08); color: var(--ink); }
+  .tab-close svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 1.7; }
+
+  .new-tab { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; margin-top: 4px; padding: 0 9px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); text-align: left; cursor: default; }
+  .new-tab:hover { background: var(--hover); color: var(--ink); }
+  .new-tab .plus { width: 15px; color: var(--accent); font-size: 18px; font-weight: 300; text-align: center; }
+
+  .controls { display: flex; align-items: center; gap: 2px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--hairline); }
+  .controls .spacer { flex: 1; }
+  .status { min-width: 0; flex: 1; padding-left: 7px; overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+  .status.loading::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: var(--accent); vertical-align: 1px; animation: pulse 900ms ease-in-out infinite alternate; }
+  .icon:disabled { opacity: .35; }
+  @keyframes pulse { from { opacity: .35; } to { opacity: 1; } }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --frame: #1b1c1f;
+      --ink: #f0f1f2;
+      --muted: #9a9ca2;
+      --hairline: #303136;
+      --hover: #27282c;
+      --selected: #303136;
+      --field: #232428;
+      --accent: #c7a987;
+      --private: #b29ad5;
+    }
+    .brand { background: #2a2928; }
+    .tab-dot { background: #65676d; }
+    .tab-close:hover { background: rgba(255,255,255,.11); }
+  }
+</style>
+</head>
+<body>
+<main class="rail" aria-label="Sable browser controls">
+  <header class="masthead">
+    <div class="brand" aria-label="Sable">S</div>
+    <div class="brand-copy">Sable</div>
+    <button class="icon" type="button" data-action="new-private" title="New private tab" aria-label="New private tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M12 14.5v2"/></svg>
+    </button>
+    <button class="icon" type="button" data-action="new-tab" title="New tab" aria-label="New tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </header>
+
+  <form class="address-form" id="address-form">
+    <span class="search-mark" aria-hidden="true">⌕</span>
+    <input id="address" autocomplete="off" spellcheck="false" placeholder="Search or enter address" aria-label="Search or enter address">
+  </form>
+
+  <div class="section-label">Tabs</div>
+  <section id="tabs" aria-label="Open tabs"></section>
+  <button class="new-tab" type="button" data-action="new-tab"><span class="plus">+</span><span>New tab</span></button>
+
+  <footer class="controls">
+    <button class="icon" type="button" data-action="back" title="Back" aria-label="Back" id="back">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg>
+    </button>
+    <button class="icon" type="button" data-action="forward" title="Forward" aria-label="Forward" id="forward">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg>
+    </button>
+    <button class="icon" type="button" data-action="reload" title="Reload" aria-label="Reload">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8V4m0 0h-4m4 0-3 3a7 7 0 1 0 1.2 7.9"/></svg>
+    </button>
+    <div id="status" class="status" aria-live="polite">Ready</div>
+  </footer>
+</main>
+<script>
+(() => {
+  "use strict";
+  const tabs = document.getElementById("tabs");
+  const address = document.getElementById("address");
+  const form = document.getElementById("address-form");
+  const status = document.getElementById("status");
+  const back = document.getElementById("back");
+  const forward = document.getElementById("forward");
+  let state = { tabs: [], active: null, url: "", status: "Ready", can_go_back: false, can_go_forward: false, loading: false };
+
+  function post(message) {
+    const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.sable;
+    if (handler) handler.postMessage(JSON.stringify(message));
+  }
+
+  function iconClose() {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "m7 7 10 10M17 7 7 17");
+    svg.append(path);
+    return svg;
+  }
+
+  function renderTabs() {
+    tabs.replaceChildren();
+    for (const tabState of state.tabs) {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "tab" + (tabState.id === state.active ? " active" : "") + (tabState.private ? " private" : "");
+      tab.dataset.tabId = String(tabState.id);
+      tab.title = tabState.title;
+
+      const dot = document.createElement("span");
+      dot.className = "tab-dot";
+      dot.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span");
+      label.className = "tab-label";
+      label.textContent = tabState.title || "New Tab";
+      const close = document.createElement("span");
+      close.className = "tab-close";
+      close.setAttribute("role", "button");
+      close.setAttribute("aria-label", "Close " + (tabState.title || "tab"));
+      close.dataset.closeId = String(tabState.id);
+      close.append(iconClose());
+      tab.append(dot, label, close);
+      tabs.append(tab);
+    }
+  }
+
+  function render(next) {
+    state = next;
+    renderTabs();
+    if (document.activeElement !== address) address.value = state.url || "";
+    status.textContent = state.status || "Ready";
+    status.classList.toggle("loading", Boolean(state.loading));
+    back.disabled = !state.can_go_back;
+    forward.disabled = !state.can_go_forward;
+  }
+
+  function focusAddress() {
+    address.focus();
+    address.select();
+  }
+
+  window.sable = { receiveState: render, focusAddress };
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const value = address.value.trim();
+    if (value) {
+      address.blur();
+      post({ type: "navigate", value });
+    }
+  });
+
+  tabs.addEventListener("click", (event) => {
+    const close = event.target.closest("[data-close-id]");
+    if (close) {
+      post({ type: "close-tab", id: Number(close.dataset.closeId) });
+      return;
+    }
+    const tab = event.target.closest("[data-tab-id]");
+    if (tab) post({ type: "select-tab", id: Number(tab.dataset.tabId) });
+  });
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-action]");
+    if (!button || button.disabled) return;
+    const action = button.dataset.action;
+    if (action === "new-tab") {
+      post({ type: "new-tab" });
+      focusAddress();
+    } else if (action === "new-private") {
+      post({ type: "new-tab", private: true });
+      focusAddress();
+    } else {
+      post({ type: action });
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "l") {
+      event.preventDefault();
+      focusAddress();
+    } else if (key === "t") {
+      event.preventDefault();
+      post({ type: "new-tab", private: event.shiftKey });
+      focusAddress();
+    } else if (key === "w") {
+      const active = state.active;
+      if (active !== null) {
+        event.preventDefault();
+        post({ type: "close-tab", id: active });
+      }
+    } else if (key === "r") {
+      event.preventDefault();
+      post({ type: "reload" });
+    }
+  });
+})();
+</script>
+</body>
+</html>

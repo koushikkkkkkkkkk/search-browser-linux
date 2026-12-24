@@ -1,0 +1,6 @@
+/target/
+/.work/
+/.sable/
+*.swp
+*.user
+.DS_Store

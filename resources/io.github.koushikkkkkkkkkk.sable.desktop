@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sable
+Comment=A Linux WebKit browser with a local HTML/CSS chrome
+Exec=sable-browser %U
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;application/xml;application/rss+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupNotify=true
+StartupWMClass=io.github.koushikkkkkkkkkk.sable
